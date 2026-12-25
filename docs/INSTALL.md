@@ -73,9 +73,11 @@ RX '<HLQ>.TRADER.INSTALL.REXX'
 
 From TSO `READY`:
 ```text
-TRADER              /* play as your current TSO userid */
-TRADER SCOTT        /* play as userid SCOTT */
-TRADER HELP         /* show command usage */
+TRADER                  /* play as your current TSO userid */
+TRADER NOTITLE          /* skip the startup title screen */
+TRADER SCOTT            /* play as userid SCOTT */
+TRADER SCOTT NOTITLE    /* play as SCOTT, skip title screen */
+TRADER HELP             /* show command usage */
 ```
 
 ---

@@ -4,25 +4,36 @@ ARG PARM
 PARM = STRIP(TRANSLATE(PARM))
 
 IF PARM = '?' | PARM = 'HELP' | PARM = '-H' THEN DO
-   SAY 'Usage: TRADER <userid | USER(userid)>'
-   SAY '  TRADER              - Play as your current TSO userid'
-   SAY '  TRADER SCOTT        - Play as userid SCOTT'
-   SAY '  TRADER USER(SCOTT)  - Play as userid SCOTT'
+   SAY 'Usage: TRADER <userid | USER(userid)> <NOTITLE>'
+   SAY '  TRADER                  - Play as your current TSO userid'
+   SAY '  TRADER NOTITLE          - Skip startup title screen'
+   SAY '  TRADER SCOTT            - Play as userid SCOTT'
+   SAY '  TRADER USER(SCOTT)      - Play as userid SCOTT'
+   SAY '  TRADER SCOTT NOTITLE    - Play as SCOTT, skip title screen'
    EXIT 0
 END
 
-IF LEFT(PARM, 5) = 'USER(' & RIGHT(PARM, 1) = ')' THEN
-   PARM = STRIP(SUBSTR(PARM, 6, LENGTH(PARM) - 6))
-
-IF WORDS(PARM) > 1 | LENGTH(PARM) > 8 | POS('(', PARM) > 0 |,
-   POS(')', PARM) > 0 THEN DO
-   SAY 'Invalid parameter: ' || PARM
-   SAY 'Usage: TRADER <userid | USER(userid)>'
-   EXIT 8
+USR = ''
+NOTITLE = ''
+DO I = 1 TO WORDS(PARM)
+   TOK = WORD(PARM, I)
+   IF TOK = 'NOTITLE' THEN DO
+      NOTITLE = 'NOTITLE'
+      ITERATE
+   END
+   IF LEFT(TOK, 5) = 'USER(' & RIGHT(TOK, 1) = ')' THEN
+      TOK = STRIP(SUBSTR(TOK, 6, LENGTH(TOK) - 6))
+   IF USR <> '' | TOK = '' | LENGTH(TOK) > 8 | POS('(', TOK) > 0 |,
+      POS(')', TOK) > 0 THEN DO
+      SAY 'Invalid parameter: ' || PARM
+      SAY 'Usage: TRADER <userid | USER(userid)> <NOTITLE>'
+      EXIT 8
+   END
+   USR = TOK
 END
 
-IF PARM = '' THEN
-   PARM = STRIP(SYSVAR('SYSUID'))
+IF USR = '' THEN
+   USR = STRIP(SYSVAR('SYSUID'))
 
-ADDRESS TSO "RX 'TRADER.SOURCE(TRADER)' " || PARM
+ADDRESS TSO "RX 'TRADER.SOURCE(TRADER)' " || STRIP(USR || ' ' || NOTITLE)
 EXIT RC

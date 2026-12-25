@@ -1,0 +1,70 @@
+/* REXX */
+/* TRTITLE - Night freight. Original 24 x 80 title card. */
+/* Standalone or called from TRADER. Returns 0 (ENTER) or 8 (PFK03). */
+IF SYMBOL('#ENTER') <> 'VAR' THEN CALL IMPORT FSSAPI
+ADDRESS FSS
+CALL FSSCLOSE
+CALL FSSINIT
+CALL FSSTEXT '.',1,22,,#PROT+#WHITE
+CALL FSSTEXT '+',1,61,,#PROT+#TURQ
+CALL FSSTEXT '+------  .',2,4,,#PROT+#BLUE
+CALL FSSTEXT 'M V S   /   3 7 0',2,32,,#PROT+#YELLOW
+CALL FSSTEXT '.  ------+',2,68,,#PROT+#BLUE
+CALL FSSTEXT '+',3,17,,#PROT+#TURQ
+CALL FSSTEXT '.',3,65,,#PROT+#WHITE
+CALL FSSTEXT '##########  ########      ######',4,6,,#PROT+#WHITE
+CALL FSSTEXT '########    ##########  ########',4,42,,#PROT+#WHITE
+CALL FSSTEXT '##      ##      ##  ##      ##',5,10,,#PROT+#WHITE
+CALL FSSTEXT '##      ##  ##          ##      ##',5,42,,#PROT+#WHITE
+CALL FSSTEXT '##      ########    ##########',6,10,,#PROT+#TURQ
+CALL FSSTEXT '##      ##  ########    ########',6,42,,#PROT+#TURQ
+CALL FSSTEXT '//      //    //    //      //',7,10,,#PROT+#TURQ
+CALL FSSTEXT '//      //  //          //    //',7,42,,#PROT+#TURQ
+CALL FSSTEXT '//      //      //  //      //',8,10,,#PROT+#BLUE
+CALL FSSTEXT '////////    //////////  //      //',8,42,,#PROT+#BLUE
+CALL FSSTEXT '.',9,11,,#PROT+#WHITE
+ARTLINE='S P A C E    T R A D I N G    G A M E'
+CALL FSSTEXT ARTLINE,10,22,,#PROT+#YELLOW
+CALL FSSTEXT '+',10,69,,#PROT+#TURQ
+CALL FSSTEXT '*',11,6,,#PROT+#YELLOW
+CALL FSSTEXT '.',11,55,,#PROT+#WHITE
+CALL FSSTEXT '.',12,18,,#PROT+#WHITE
+CALL FSSTEXT '__/!__',12,37,,#PROT+#TURQ
+CALL FSSTEXT '.',12,74,,#PROT+#WHITE
+CALL FSSTEXT '.',13,8,,#PROT+#WHITE
+CALL FSSTEXT '______/  /   /_______',13,30,,#PROT+#WHITE
+CALL FSSTEXT '+',13,62,,#PROT+#TURQ
+CALL FSSTEXT '--  >>>',14,17,,#PROT+#YELLOW
+CALL FSSTEXT '/_____/__/___/___o_o__"--.',14,29,,#PROT+#WHITE
+CALL FSSTEXT '*',14,70,,#PROT+#YELLOW
+CALL FSSTEXT '---  =====>>>',15,9,,#PROT+#PINK
+CALL FSSTEXT '<=====   M V S   3 7 0   __>',15,28,,#PROT+#TURQ
+CALL FSSTEXT '.',15,77,,#PROT+#WHITE
+CALL FSSTEXT '--  >>>',16,17,,#PROT+#YELLOW
+CALL FSSTEXT '"----._________.-------/',16,29,,#PROT+#BLUE
+CALL FSSTEXT '.',16,60,,#PROT+#WHITE
+CALL FSSTEXT '+',17,5,,#PROT+#TURQ
+CALL FSSTEXT '.',17,24,,#PROT+#WHITE
+CALL FSSTEXT '\_______\',17,36,,#PROT+#BLUE
+CALL FSSTEXT '+',17,66,,#PROT+#TURQ
+CALL FSSTEXT '.',18,13,,#PROT+#WHITE
+CALL FSSTEXT '__________...--------...__________',18,24,,#PROT+#TURQ
+ARTLINE='__..----""     .   :   .     .    .  :     ""----..__'
+CALL FSSTEXT ARTLINE,19,14,,#PROT+#BLUE
+CALL FSSTEXT '.',19,75,,#PROT+#WHITE
+CALL FSSTEXT '..--""   .    .      .     .',20,6,,#PROT+#BLUE
+CALL FSSTEXT '.      .        .    .   ""--..',20,44,,#PROT+#BLUE
+CALL FSSTEXT '+',22,9,,#PROT+#TURQ
+CALL FSSTEXT '< ENTER >  BEGIN       < PF3 >  EXIT',22,23,,#PROT+#PINK
+CALL FSSTEXT '+',22,72,,#PROT+#TURQ
+CALL FSSTEXT 'BREXX/370',24,3,,#PROT+#GREEN
+CALL FSSTEXT 'A GAME BY SCOTTJ, TITLE BY KELDIN',24,24,,#PROT+#TURQ
+CALL FSSTEXT 'MVS 3.8J',24,70,,#PROT+#GREEN
+DO FOREVER
+  KEY=FSSREFRESH()
+  IF KEY=#ENTER THEN LEAVE
+  IF KEY=#PFK03 THEN LEAVE
+END
+CALL FSSCLOSE
+IF KEY=#PFK03 THEN RETURN 8
+RETURN 0

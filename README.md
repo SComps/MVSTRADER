@@ -26,6 +26,7 @@ A TradeWars-inspired 3270 full-screen space trading and strategy game written in
 ├── INSTALL.rexx            Interactive 3270 FSS installer (single-job TRDRINST)
 ├── source/                 TRADER.SOURCE (VB 256 / 1024) — game & STC BREXX modules
 │   ├── TRADER.rexx         Main loop, 3x3 mini-map, scanner, autopilot, macros
+│   ├── TRTITLE.rexx        Startup 3270 title screen (by Keldin)
 │   ├── TRPORT.rexx         Port Trading Terminal & haggling
 │   ├── TRPLANET.rexx       Planet Control & Planetary Invasion
 │   ├── TRBANK.rexx         Galactic Central Bank (savings & loans)
