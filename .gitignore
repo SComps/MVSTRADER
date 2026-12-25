@@ -4,3 +4,8 @@ Release/
 *.XMIT
 *.ebcdic
 *.zip
+
+# Python bytecode
+__pycache__/
+*.pyc
+
