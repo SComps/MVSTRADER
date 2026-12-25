@@ -6,14 +6,14 @@ A TradeWars-inspired 3270 full-screen space trading and strategy game written in
 - **122,500-sector galaxy** (350×350 grid) stored in a single VSAM KSDS (`TRADER.UNIVERSE`)
 - **Federation Safe Zone & Solar System** — Earth & Sol Starport in Sector 5 plus Mercury through Callisto, free of hostile NPCs, black holes, and player aggression
 - **Iconic 3×3 tactical mini-map** (`@` Planet, `P` Port, `$` Lottery, `B` Black Hole, `*` Owned) with automatic **Model-4 (43×80)** live Galactic News & Bookmarks dashboard
-- **Menu-driven Port Trading** (`TRPORT`) with one-key Auto-Sell (`PF4`), Auto-Buy Max (`PF5`), Bank shortcut (`PF6`), and interactive haggling
-- **Menu-driven Planet Control** (`TRPLANET`) with resource transfers, cargo upgrades, defense postures, and **Planetary Invasions** (fighters & nukes)
+- **Menu-driven Port Trading** (`TRPORT`) with dynamic supply/demand pricing, smooth 3-round haggling, one-key Auto-Sell (`PF4`), Auto-Buy Max (`PF5`), Bank shortcut (`PF6`), and **Harry Mudd's Casino** (`PF7` at Sol Starport)
+- **Menu-driven Planet Control** (`TRPLANET`) with resource transfers, **Planet Productivity investment** (`PF7`), one-key **Take All** (`PF8`), **Planet Destruction** (`PF9`), cargo upgrades, defense postures, and **Planetary Invasions** (fighters & nukes)
 - **Galactic Central Bank** (`TRBANK`) with safe savings (+2%/tick), compounding loans (+8%/tick), credit scores, and overdue bounty hunters
-- **Shipyard & Tactical Systems** (`TRSHIP`) with 5 hull classes, Fighters, Mines, Genesis Devices, Nukes, Warp Boots, and deployable Sector Defenses
+- **Shipyard & Tactical Systems** (`TRSHIP`) with 5 hull classes, **Ship Armor**, Fighters, Mines, Genesis Devices, Nukes, Warp Boots, deployable Sector Defenses, **25% Combat Salvage**, and **Rogue Mercenaries**
 - **Hop-by-hop Autopilot** with hazard detection, `FMTLIST` Scanner line commands (`S`/`M`/`G`), and named **Sector Bookmarks** (`A <name>`)
 - **Command Stacking (`;`)**, automatic action history **`REPLAY`**, and persistent **VSAM Macros** (`PF10` / `@name <reps>`)
-- **Galactic Network Hub** (`TRGALAXY`) with News, Hall of Fame Leaderboard, Bookmarks, My Planets, and Corporations/Teams
-- **World Simulation Started Task (`TRDRTICK`)** using native `STCSTOP()`, `WAIT()`, and `WTO()` — relocates *The Wanderer* planet, patrols NPC ships, drifts port markets, accrues bank/loan interest, and posts Galactic News
+- **Galactic Network Hub** (`TRGALAXY`) with News, Hall of Fame Leaderboard, Bookmarks, My Planets, Corporations/Teams, **Offline Subspace Mailbox & Player/Team Comms**, and **Remote Port Intel**
+- **World Simulation Started Task (`TRDRTICK`)** using native `STCSTOP()`, `WAIT()`, and `WTO()` — relocates *The Wanderer* planet, maintains the conquerable **Cabal Stronghold** (Sector 85085), grows player planet production, patrols NPC ships, drifts port markets, accrues bank/loan interest, and posts Galactic News
 - **TSO & ISPF Integration** — REXX-wrapped `TRADER` command and optional standalone `GAMES` ISPF panel (`SYS2.ISP.PLIB`)
 
 ## Quick Start

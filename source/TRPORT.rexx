@@ -1,5 +1,12 @@
 /* REXX */
-/* PORT TRADING & HAGGLING INTERFACE (MENU-DRIVEN + QUICK TRADE) */
+/* PORT TRADING, DYNAMIC PRICING, HAGGLING & SOL CASINO */
+ARG PORT_DIRECT
+PORT_DIRECT = STRIP(TRANSLATE(PORT_DIRECT))
+IF PORT_DIRECT = 'GAMBLE' THEN DO
+   CALL CASINO
+   RETURN
+END
+
 THISPORT = STRIP(KPORT)
 IF THISPORT = '' THEN DO
    ERRMSG = 'There is no port in this sector.'
@@ -55,6 +62,9 @@ RETURN
 PORTSCREEN:
    CALL PORTMARKET
    FREEHOLDS = STRIP(HOLDS) - (STRIP(FOOD) + STRIP(EQUIP) + STRIP(MATL))
+   EFF_F = EFF_PRICE(STRIP(TFPRICE), STRIP(TFOOD))
+   EFF_E = EFF_PRICE(STRIP(TEPRICE), STRIP(TEQUIP))
+   EFF_M = EFF_PRICE(STRIP(TMPRICE), STRIP(TMATL))
 
    IF SELLING_FOOD = 1 THEN FMODE = 'Port Selling' ; ELSE FMODE = 'Port Buying '
    IF SELLING_EQUIP = 1 THEN EMODE = 'Port Selling' ; ELSE EMODE = 'Port Buying '
@@ -67,25 +77,25 @@ PORTSCREEN:
    CALL FSSTEXT 'Commodity', 4, 3, , #PROT + #WHITE
    CALL FSSTEXT 'Port Stock', 4, 19, , #PROT + #WHITE
    CALL FSSTEXT 'Market', 4, 32, , #PROT + #WHITE
-   CALL FSSTEXT 'Base Price', 4, 47, , #PROT + #WHITE
+   CALL FSSTEXT 'Mkt Price', 4, 47, , #PROT + #WHITE
    CALL FSSTEXT 'On Ship', 4, 60, , #PROT + #WHITE
 
    CALL FSSTEXT '1. Food     ', 6, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(TFOOD, 10), 6, 19, , #PROT + #YELLOW
    CALL FSSTEXT FMODE, 6, 32, , #PROT + #TURQ
-   CALL FSSTEXT RIGHTADJ(TFPRICE, 8), 6, 47, , #PROT + #YELLOW
+   CALL FSSTEXT RIGHTADJ(EFF_F, 8), 6, 47, , #PROT + #YELLOW
    CALL FSSTEXT RIGHTADJ(FOOD, 8), 6, 60, , #PROT + #WHITE
 
    CALL FSSTEXT '2. Equipment', 7, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(TEQUIP, 10), 7, 19, , #PROT + #YELLOW
    CALL FSSTEXT EMODE, 7, 32, , #PROT + #TURQ
-   CALL FSSTEXT RIGHTADJ(TEPRICE, 8), 7, 47, , #PROT + #YELLOW
+   CALL FSSTEXT RIGHTADJ(EFF_E, 8), 7, 47, , #PROT + #YELLOW
    CALL FSSTEXT RIGHTADJ(EQUIP, 8), 7, 60, , #PROT + #WHITE
 
    CALL FSSTEXT '3. Material ', 8, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(TMATL, 10), 8, 19, , #PROT + #YELLOW
    CALL FSSTEXT MMODE, 8, 32, , #PROT + #TURQ
-   CALL FSSTEXT RIGHTADJ(TMPRICE, 8), 8, 47, , #PROT + #YELLOW
+   CALL FSSTEXT RIGHTADJ(EFF_M, 8), 8, 47, , #PROT + #YELLOW
    CALL FSSTEXT RIGHTADJ(MATL, 8), 8, 60, , #PROT + #WHITE
 
    CALL FSSTEXT 'Ship Credits: ' || STRIP(MONEY), 11, 3, , #PROT + #YELLOW
@@ -96,7 +106,10 @@ PORTSCREEN:
 
    CALL FSSTEXT 'Quick Trade Shortcuts:', 18, 3, , #PROT + #TURQ
    CALL FSSTEXT '<PFK04> Auto-Sell ALL cargo   <PFK05> Auto-Buy MAX holds', 19, 5, , #PROT + #WHITE
-   CALL FSSTEXT '<PFK06> Galactic Bank (Savings / Loans)', 20, 5, , #PROT + #WHITE
+   IF STRIP(CURSEC) = 5 THEN
+      CALL FSSTEXT '<PFK06> Galactic Bank         <PFK07> Harry Mudd''s Casino', 20, 5, , #PROT + #WHITE
+   ELSE
+      CALL FSSTEXT '<PFK06> Galactic Bank (Savings / Loans)', 20, 5, , #PROT + #WHITE
    CALL FSSTEXT '<ENTER> Open Trade/Haggle   <PFK03> Undock', 22, 3, , #PROT + #PINK
    CALL FSSTEXT LEFT(PORTMSG, 75), 24, 3, , #PROT + #YELLOW
    PORTMSG = COPIES(' ', 75)
@@ -119,6 +132,7 @@ PORTSCREEN:
       WHEN RKEY = #PFK04 THEN CALL QUICK_SELL
       WHEN RKEY = #PFK05 THEN CALL QUICK_BUY
       WHEN RKEY = #PFK06 THEN CALL TRBANK
+      WHEN RKEY = #PFK07 & STRIP(CURSEC) = 5 THEN CALL CASINO
       WHEN RKEY = #ENTER THEN DO
          IF WORDPOS(PSEL, '1 2 3') > 0 THEN
             CALL TRADE_ITEM PSEL
@@ -129,27 +143,36 @@ PORTSCREEN:
    END
    RETURN
 
+EFF_PRICE:
+   /* Supply/demand pricing: abundant stock lowers price (-25%), scarcity raises (+25%) */
+   ARG EP_BASE, EP_STK
+   IF \DATATYPE(EP_BASE, 'W') | EP_BASE < 10 THEN EP_BASE = 10
+   IF \DATATYPE(EP_STK, 'W') | EP_STK < 0 THEN EP_STK = 250000
+   EP_CLAMP = MIN(500000, MAX(0, EP_STK))
+   EP_DELTA = TRUNC(((250000 - EP_CLAMP) * 25) / 250000)
+   RETURN MAX(10, TRUNC((EP_BASE * (100 + EP_DELTA)) / 100))
+
 QUICK_SELL:
    /* Automatically sell all ship cargo that this port is buying */
    SOLD_TOT = 0
    EARNED = 0
    IF SELLING_FOOD <> 1 & STRIP(FOOD) > 0 THEN DO
       Q = STRIP(FOOD)
-      EARNED = EARNED + (Q * STRIP(TFPRICE))
+      EARNED = EARNED + (Q * EFF_PRICE(STRIP(TFPRICE), STRIP(TFOOD)))
       TFOOD = STRIP(TFOOD) + Q
       FOOD = 0
       SOLD_TOT = SOLD_TOT + Q
    END
    IF SELLING_EQUIP <> 1 & STRIP(EQUIP) > 0 THEN DO
       Q = STRIP(EQUIP)
-      EARNED = EARNED + (Q * STRIP(TEPRICE))
+      EARNED = EARNED + (Q * EFF_PRICE(STRIP(TEPRICE), STRIP(TEQUIP)))
       TEQUIP = STRIP(TEQUIP) + Q
       EQUIP = 0
       SOLD_TOT = SOLD_TOT + Q
    END
    IF SELLING_MATL <> 1 & STRIP(MATL) > 0 THEN DO
       Q = STRIP(MATL)
-      EARNED = EARNED + (Q * STRIP(TMPRICE))
+      EARNED = EARNED + (Q * EFF_PRICE(STRIP(TMPRICE), STRIP(TMATL)))
       TMATL = STRIP(TMATL) + Q
       MATL = 0
       SOLD_TOT = SOLD_TOT + Q
@@ -173,13 +196,13 @@ QUICK_BUY:
    END
    SELECT
       WHEN SELLING_FOOD = 1 THEN DO
-         PNAME_C = 'Food' ; BPRICE = STRIP(TFPRICE) ; PSTOCK = STRIP(TFOOD)
+         PNAME_C = 'Food' ; PSTOCK = STRIP(TFOOD) ; BPRICE = EFF_PRICE(STRIP(TFPRICE), PSTOCK)
       END
       WHEN SELLING_EQUIP = 1 THEN DO
-         PNAME_C = 'Equipment' ; BPRICE = STRIP(TEPRICE) ; PSTOCK = STRIP(TEQUIP)
+         PNAME_C = 'Equipment' ; PSTOCK = STRIP(TEQUIP) ; BPRICE = EFF_PRICE(STRIP(TEPRICE), PSTOCK)
       END
       OTHERWISE DO
-         PNAME_C = 'Material' ; BPRICE = STRIP(TMPRICE) ; PSTOCK = STRIP(TMATL)
+         PNAME_C = 'Material' ; PSTOCK = STRIP(TMATL) ; BPRICE = EFF_PRICE(STRIP(TMPRICE), PSTOCK)
       END
    END
    AFFORD = TRUNC(STRIP(MONEY) / BPRICE)
@@ -211,15 +234,15 @@ TRADE_ITEM:
    SELECT
       WHEN PROD = 1 THEN DO
          CNAME = 'Food' ; IS_SELL = SELLING_FOOD
-         BPRICE = STRIP(TFPRICE) ; PSTOCK = STRIP(TFOOD) ; SHCARGO = STRIP(FOOD)
+         PSTOCK = STRIP(TFOOD) ; BPRICE = EFF_PRICE(STRIP(TFPRICE), PSTOCK) ; SHCARGO = STRIP(FOOD)
       END
       WHEN PROD = 2 THEN DO
          CNAME = 'Equipment' ; IS_SELL = SELLING_EQUIP
-         BPRICE = STRIP(TEPRICE) ; PSTOCK = STRIP(TEQUIP) ; SHCARGO = STRIP(EQUIP)
+         PSTOCK = STRIP(TEQUIP) ; BPRICE = EFF_PRICE(STRIP(TEPRICE), PSTOCK) ; SHCARGO = STRIP(EQUIP)
       END
       OTHERWISE DO
          CNAME = 'Material' ; IS_SELL = SELLING_MATL
-         BPRICE = STRIP(TMPRICE) ; PSTOCK = STRIP(TMATL) ; SHCARGO = STRIP(MATL)
+         PSTOCK = STRIP(TMATL) ; BPRICE = EFF_PRICE(STRIP(TMPRICE), PSTOCK) ; SHCARGO = STRIP(MATL)
       END
    END
 
@@ -246,16 +269,21 @@ TRADE_ITEM:
    END
 
    DEF_QTY = MAXQTY
-   DEF_PRC = BPRICE
+   M_PRC = BPRICE
+   DEF_PRC = M_PRC
+   HROUND = 1
    TRMSG = COPIES(' ', 75)
 
    DO FOREVER
       ADDRESS FSS
       CALL FSSINIT
       CALL FSSTITLE ACT_LABEL || ' (' || STRIP(TNAME) || ')', #PROT
-      CALL FSSTEXT 'Port Base Price: ' || BPRICE || ' credits/unit', 4, 3, , #PROT + #WHITE
-      CALL FSSTEXT 'Max Available:   ' || MAXQTY || ' units', 5, 3, , #PROT + #WHITE
-      CALL FSSTEXT 'Ship Credits:    ' || STRIP(MONEY), 6, 3, , #PROT + #YELLOW
+      IF HROUND >= 3 THEN
+         CALL FSSTEXT 'Port FINAL Offer: ' || M_PRC || ' credits/unit (Round 3/3)', 4, 3, , #PROT + #RED
+      ELSE
+         CALL FSSTEXT 'Port Offer:       ' || M_PRC || ' credits/unit (Round ' || HROUND || '/3)', 4, 3, , #PROT + #WHITE
+      CALL FSSTEXT 'Max Available:    ' || MAXQTY || ' units', 5, 3, , #PROT + #WHITE
+      CALL FSSTEXT 'Ship Credits:     ' || STRIP(MONEY), 6, 3, , #PROT + #YELLOW
       CALL FSSTEXT HINT, 8, 3, , #PROT + #TURQ
 
       CALL FSSTEXT 'Quantity:', 11, 3, , #PROT + #GREEN
@@ -302,12 +330,24 @@ TRADE_ITEM:
             TRMSG = 'Total (' || TOTAL || ') exceeds your credits (' || STRIP(MONEY) || ').'
             ITERATE
          END
-         MIN_OK = TRUNC(BPRICE * 0.85)
-         LOW_OK = TRUNC(BPRICE * 0.75)
-         IF IN_PRC < LOW_OK | (IN_PRC < MIN_OK & RANDOM(1, 100) > 40) THEN DO
-            Q = RANDOM(1, sellrefuse.0)
-            TRMSG = sellrefuse.Q
+         WALK_LOW = TRUNC(BPRICE * 0.72)
+         IF IN_PRC < WALK_LOW THEN DO
+            PORTMSG = "Too low! We'll scalp them to the Federation instead."
             CALL MACRO_ABORT
+            RETURN
+         END
+         IF IN_PRC < M_PRC THEN DO
+            IF HROUND >= 3 THEN DO
+               Q = RANDOM(1, sellrefuse.0)
+               PORTMSG = sellrefuse.Q
+               CALL MACRO_ABORT
+               RETURN
+            END
+            M_PRC = MAX(WALK_LOW, TRUNC((M_PRC * 7 + IN_PRC * 3) / 10))
+            DEF_PRC = M_PRC
+            HROUND = HROUND + 1
+            Q = RANDOM(1, sellrefuse.0)
+            TRMSG = Q_SHORT(sellrefuse.Q, 'Counter-offer: ' || M_PRC || ' cr/unit.')
             ITERATE
          END
          MONEY = STRIP(MONEY) - TOTAL
@@ -328,12 +368,24 @@ TRADE_ITEM:
          RETURN
       END
       ELSE DO
-         MAX_OK = TRUNC(BPRICE * 1.15)
-         HI_OK  = TRUNC(BPRICE * 1.25)
-         IF IN_PRC > HI_OK | (IN_PRC > MAX_OK & RANDOM(1, 100) > 40) THEN DO
-            Q = RANDOM(1, buyrefuse.0)
-            TRMSG = buyrefuse.Q
+         WALK_HI = TRUNC(BPRICE * 1.28)
+         IF IN_PRC > WALK_HI THEN DO
+            PORTMSG = "Too high! We'll buy them from Orion Traders instead."
             CALL MACRO_ABORT
+            RETURN
+         END
+         IF IN_PRC > M_PRC THEN DO
+            IF HROUND >= 3 THEN DO
+               Q = RANDOM(1, buyrefuse.0)
+               PORTMSG = buyrefuse.Q
+               CALL MACRO_ABORT
+               RETURN
+            END
+            M_PRC = MIN(WALK_HI, TRUNC((M_PRC * 7 + IN_PRC * 3) / 10))
+            DEF_PRC = M_PRC
+            HROUND = HROUND + 1
+            Q = RANDOM(1, buyrefuse.0)
+            TRMSG = Q_SHORT(buyrefuse.Q, 'Counter-offer: ' || M_PRC || ' cr/unit.')
             ITERATE
          END
          MONEY = STRIP(MONEY) + TOTAL
@@ -351,6 +403,52 @@ TRADE_ITEM:
          ELSE
             PORTMSG = 'Sold ' || IN_QTY || ' ' || CNAME || ' for ' || TOTAL || ' credits.'
          RETURN
+      END
+   END
+   RETURN
+
+Q_SHORT:
+   PARSE ARG QS_A, QS_B
+   RETURN LEFT(QS_A, 48) || ' ' || QS_B
+
+CASINO:
+   /* Harry Mudd's Klin Zha Spindles - Sol Starport (Sector 5) */
+   CMSG = COPIES(' ', 75)
+   DO FOREVER
+      ADDRESS FSS
+      CALL FSSCLOSE
+      CALL FSSINIT
+      CALL FSSTITLE "HARRY MUDD'S SOL CASINO - KLIN ZHA SPINDLES", #PROT + #YELLOW
+      CALL FSSTEXT 'Harcourt Fenton Mudd grins as he rattles the Klin Zha Spindles...', 4, 3, , #PROT + #TURQ
+      CALL FSSTEXT 'Your Credits: ' || STRIP(MONEY), 6, 3, , #PROT + #YELLOW
+      CALL FSSTEXT 'Double or nothing (50/50 odds). Enter your wager:', 9, 3, , #PROT + #GREEN
+      CALL FSSFIELD 'ZWAGER', 9, 54, 10, #YELLOW + #USCORE, '0 '
+      CALL FSSTEXT '<ENTER> Toss Spindles   <PFK03> Walk Away', 22, 3, , #PROT + #PINK
+      CALL FSSTEXT LEFT(CMSG, 75), 24, 3, , #PROT + #WHITE
+      CMSG = COPIES(' ', 75)
+      CALL FSSCURSOR 'ZWAGER'
+      CK = FSSREFRESH()
+      WAG = STRIP(FSSFGET('ZWAGER'))
+      CALL FSSCLOSE
+      IF CK = #PFK03 THEN RETURN
+      IF CK <> #ENTER THEN ITERATE
+      IF \DATATYPE(WAG, 'W') | WAG <= 0 THEN DO
+         CMSG = 'Enter a positive wager (or PF3 to walk away).'
+         ITERATE
+      END
+      IF WAG > STRIP(MONEY) THEN DO
+         CMSG = "Mudd laughs: 'You're not that rich, friend!'"
+         ITERATE
+      END
+      IF RANDOM(1, 2) = 1 THEN DO
+         MONEY = STRIP(MONEY) - WAG
+         CALL UPDATEUSER
+         CMSG = 'You lost ' || WAG || ' cr. Mudd smiles as he pockets your wager...'
+      END
+      ELSE DO
+         MONEY = STRIP(MONEY) + WAG
+         CALL UPDATEUSER
+         CMSG = 'VICTORY! You won ' || WAG || ' cr! Mudd looks a bit grim...'
       END
    END
    RETURN

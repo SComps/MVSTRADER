@@ -9,3 +9,6 @@ Release/
 __pycache__/
 *.pyc
 
+# Local reference source (do not publish)
+tw40-source/
+
