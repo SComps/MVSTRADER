@@ -253,7 +253,7 @@ DEPLOY_DEF:
       CALL FSSTEXT 'vision and nudges your ship back into peaceful Sol orbit:', 9, 3, , #PROT + #TURQ
       CALL FSSTEXT '"Please keep the hardware out of Sector 5, friend."', 11, 8, , #PROT + #WHITE
       CALL FSSTEXT 'Science Officer identifies the visitor as a Mr. Kent of Earth.', 14, 3, , #PROT + #GREEN
-      CALL FSSTEXT 'Press any key to return', 22, 3, , #PROT + #PINK
+      CALL FSSTEXT '<PFK03> Return', 22, 3, , #PROT + #PINK
       CALL FSSREFRESH()
       CALL FSSCLOSE
       SHMSG = 'Mr. Kent politely declined your weapons deployment in Sol.'

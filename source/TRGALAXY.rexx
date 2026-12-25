@@ -100,7 +100,7 @@ SHOW_NEWS:
          ROW_N = ROW_N + 1
       END
    END
-   CALL FSSTEXT 'Press any key to return', 23, 3, , #PROT + #PINK
+   CALL FSSTEXT '<PFK03> Return', 23, 3, , #PROT + #PINK
    CALL FSSREFRESH()
    CALL FSSCLOSE
    RETURN
@@ -479,7 +479,7 @@ SHOW_INTEL:
    CALL FSSTEXT PORTLINE1 || '  Base:' || STRIP(TFPRICE), 6, 4, , #PROT + #WHITE
    CALL FSSTEXT PORTLINE2 || '  Base:' || STRIP(TEPRICE), 8, 4, , #PROT + #WHITE
    CALL FSSTEXT PORTLINE3 || '  Base:' || STRIP(TMPRICE), 10, 4, , #PROT + #WHITE
-   CALL FSSTEXT 'Press any key to return', 22, 4, , #PROT + #PINK
+   CALL FSSTEXT '<PFK03> Return', 22, 4, , #PROT + #PINK
    CALL FSSREFRESH()
    CALL FSSCLOSE
    CALL SPLITRECORD 'PORT', HOLD_PORT

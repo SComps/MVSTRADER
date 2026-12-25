@@ -438,7 +438,7 @@ SHOWHELP:
    CALL FSSTEXT '           Run saved macro: @<name> <reps>   (e.g. @LOOP1 5)', 16, 1, , #PROT + #WHITE
    CALL FSSTEXT 'Mini-map:  @=Planet  P=Port  $=Lottery  B=BlackHole  *=Owned  .=Empty', 18, 1, , #PROT + #GREEN
    CALL FSSTEXT 'Scanner:   Use line command S, M, or G on any row to move there.', 19, 1, , #PROT + #GREEN
-   CALL FSSTEXT 'Press any key to return', 23, 1, , #PROT + #PINK
+   CALL FSSTEXT '<PFK03> Return', 23, 1, , #PROT + #PINK
    RKEY = FSSREFRESH()
    LEAVING = 0
    CALL FSSCLOSE
@@ -1302,7 +1302,7 @@ CHECK_MAIL:
    DO MI = 1 TO MKEYS.0
       CALL FSSTEXT LEFT(MTEXTS.MI, 74), 4 + MI, 3, , #PROT + #WHITE
    END
-   CALL FSSTEXT 'Press any key to clear mailbox and continue', 23, 3, , #PROT + #PINK
+   CALL FSSTEXT '<PFK03> Clear mailbox and continue', 23, 3, , #PROT + #PINK
    CALL FSSREFRESH()
    CALL FSSCLOSE
 
