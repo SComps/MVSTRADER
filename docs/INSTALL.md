@@ -125,3 +125,18 @@ To keep `TRADER.UNIVERSE` on its own volume:
    TRADER,0,2,3390    ,N        MVS TRADER UNIVERSE
    ```
    (Or vary/mount dynamically from the MVS console: `/V 294,ONLINE` then `/M 294,VOL=(SL,TRADER),USE=PRIVATE`.)
+
+### Multi-User / RAKF Security Setup (TK5)
+By default on TK5, only `ADMIN` users (`HERC01`/`HERC02`) can access the `TRADER.*` datasets. To allow non-admin users (group `USER`, e.g. `HERC03`/`HERC04`) to play:
+
+1. Edit **`SYS1.SECURE.CNTL(PROFILES)`** and add the following entries aligned to the column ruler at the top of the member (Class cols 1–8, Resource cols 10–53, Group cols 55–62, Access cols 64–70):
+   ```text
+   DATASET  TRADER.SOURCE*                               USER     READ
+   DATASET  TRADER.UNIVERSE*                             USER     UPDATE
+   ```
+   *(Using `TRADER.UNIVERSE*` covers the VSAM KSDS cluster as well as `.DATA` and `.INDEX`. Add matching lines for any other non-admin groups if used.)*
+
+2. Reload the in-core RAKF profile table from the MVS operator console:
+   ```text
+   /S RAKFPROF
+   ```
