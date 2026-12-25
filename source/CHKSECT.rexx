@@ -23,10 +23,18 @@ CHECK_SECTOR_DEF:
 
    CALL MACRO_ABORT
    M_HIT = 0
+   M_ARM = 0
    IF STRIP(DMINES) > 0 THEN DO
       M_TRIG = MAX(1, TRUNC(STRIP(DMINES) * (RANDOM(10, 30) / 100)))
-      M_HIT  = MIN(STRIP(FIGHTERS), M_TRIG * 15)
+      DMG = M_TRIG * RANDOM(18, 22)
       DMINES = MAX(0, STRIP(DMINES) - M_TRIG)
+      /* Ship Armor absorbs mine blast first; overflow hits fighters */
+      CUR_ARM = STRIP(ARMOR)
+      IF \DATATYPE(CUR_ARM, 'W') THEN CUR_ARM = 0
+      M_ARM = MIN(CUR_ARM, DMG)
+      ARMOR = CUR_ARM - M_ARM
+      REM_DMG = DMG - M_ARM
+      M_HIT = MIN(STRIP(FIGHTERS), REM_DMG)
       FIGHTERS = MAX(0, STRIP(FIGHTERS) - M_HIT)
       CALL UPDATEUSER
       DREC = LEFT(SETRECORD('DEFENSE'), 256)
@@ -35,18 +43,23 @@ CHECK_SECTOR_DEF:
       "VSAMIO READ UNISET (KEY " || DKEY || " UPDATE VAR DUMMY"
       "VSAMIO WRITE UNISET (KEY " || DKEY || " VAR DREC"
       "VSAMIO CLOSE UNISET"
-      ERRMSG = 'Sector mines (' || STRIP(DOWNER) || ') detonated! Lost ' || M_HIT || ' fighters!'
+      ERRMSG = 'Mines (' || STRIP(DOWNER) || ') hit! Armor -' || M_ARM || ', Fighters -' || M_HIT || '!'
    END
-   IF STRIP(DFIGHTERS) > 0 & STRIP(FIGHTERS) > 0 THEN DO
+   IF STRIP(DFIGHTERS) > 0 & (STRIP(FIGHTERS) > 0 | STRIP(ARMOR) > 0) THEN DO
       ADDRESS FSS
       CALL FSSCLOSE
       CALL FSSINIT
       CALL FSSTITLE 'SECTOR DEFENSE INTERCEPT - SECTOR ' || STRIP(CURSEC), #PROT + #RED
-      CALL FSSTEXT 'Defenses owned by ' || STRIP(DOWNER) || ': ' || STRIP(DFIGHTERS) || ' fighters!', 4, 3, , #PROT + #RED
-      IF M_HIT > 0 THEN
-         CALL FSSTEXT 'Mines already destroyed ' || M_HIT || ' of your fighters!', 5, 3, , #PROT + #YELLOW
-      CALL FSSTEXT 'Your remaining fighters: ' || STRIP(FIGHTERS) || '   Warp Boots: ' || STRIP(BOOTS), 7, 3, , #PROT + #WHITE
-      CALL FSSTEXT '<ENTER> Fight   <PFK04> Warp Boot Escape   <PFK03> Evade', 22, 3, , #PROT + #PINK
+      IF STRIP(DOWNER) = 'CABAL' THEN
+         CALL FSSTEXT 'CABAL STRONGHOLD FLEET: ' || STRIP(DFIGHTERS) || ' fighters! (50,000 cr bounty!)', 4, 3, , #PROT + #YELLOW
+      ELSE IF STRIP(DOWNER) = 'ROGUE' THEN
+         CALL FSSTEXT 'ROGUE MERCENARIES: ' || STRIP(DFIGHTERS) || ' hostile fighters!', 4, 3, , #PROT + #RED
+      ELSE
+         CALL FSSTEXT 'Defenses owned by ' || STRIP(DOWNER) || ': ' || STRIP(DFIGHTERS) || ' fighters!', 4, 3, , #PROT + #RED
+      IF M_ARM > 0 | M_HIT > 0 THEN
+         CALL FSSTEXT 'Mines dealt ' || M_ARM || ' armor and ' || M_HIT || ' fighter damage!', 5, 3, , #PROT + #YELLOW
+      CALL FSSTEXT 'Your Fighters: ' || STRIP(FIGHTERS) || '  Armor: ' || STRIP(ARMOR) || '  Warp Boots: ' || STRIP(BOOTS), 7, 3, , #PROT + #WHITE
+      CALL FSSTEXT '<ENTER> Fight   <PFK04> Warp Boot   <PFK03> Retreat (1 ftr / 5 armor)', 22, 3, , #PROT + #PINK
       SK = FSSREFRESH()
       CALL FSSCLOSE
       IF SK = #PFK04 & STRIP(BOOTS) > 0 THEN DO
@@ -56,12 +69,38 @@ CHECK_SECTOR_DEF:
          ERRMSG = 'Warp Boot engaged! Emergency jump to sector ' || CURSEC || '!'
          RETURN
       END
-      IF SK = #ENTER THEN DO
+      IF SK = #PFK03 THEN DO
+         IF STRIP(FIGHTERS) >= 1 THEN DO
+            FIGHTERS = STRIP(FIGHTERS) - 1
+            ERRMSG = 'Retreated safely (lost 1 covering fighter).'
+         END
+         ELSE IF STRIP(ARMOR) >= 5 THEN DO
+            ARMOR = STRIP(ARMOR) - 5
+            ERRMSG = 'Your ship armor held during retreat (-5 armor).'
+         END
+         ELSE
+            ERRMSG = 'Barely escaped the sector defense grid!'
+         CALL UPDATEUSER
+         RETURN
+      END
+      IF SK = #ENTER & STRIP(FIGHTERS) > 0 THEN DO
          W = MIN(STRIP(FIGHTERS), STRIP(DFIGHTERS))
          ML = TRUNC(W * (RANDOM(30, 60) / 100))
          DL = TRUNC(W * (RANDOM(40, 75) / 100))
          FIGHTERS  = MAX(0, STRIP(FIGHTERS) - ML)
          DFIGHTERS = MAX(0, STRIP(DFIGHTERS) - DL)
+         DEF_OWN = STRIP(DOWNER)
+         IF DFIGHTERS = 0 & DEF_OWN = 'CABAL' THEN DO
+            MONEY = STRIP(MONEY) + 50000
+            CALL ADDNEWS STRIP(HANDLE) || ' smashed the Cabal Stronghold in sector ' || STRIP(CURSEC) || '!'
+            CALL SEND_MAIL STRIP(UID), 'Imperial Commendation! +50,000 cr bounty for defeating the Cabal Fleet!'
+            ERRMSG = 'COWABUNGA! Cabal Stronghold defeated! +50,000 cr Imperial Commendation!'
+         END
+         ELSE DO
+            IF DEF_OWN <> 'CABAL' & DEF_OWN <> 'ROGUE' & DL > 0 THEN
+               CALL SEND_MAIL DEF_OWN, STRIP(HANDLE) || ' destroyed ' || DL || ' of your fighters in sec ' || STRIP(CURSEC) || '.'
+            ERRMSG = 'Defense skirmish: destroyed ' || DL || ' enemy, lost ' || ML || ' fighters.'
+         END
          CALL UPDATEUSER
          DREC = LEFT(SETRECORD('DEFENSE'), 256)
          ADDRESS TSO
@@ -69,7 +108,6 @@ CHECK_SECTOR_DEF:
          "VSAMIO READ UNISET (KEY " || DKEY || " UPDATE VAR DUMMY"
          "VSAMIO WRITE UNISET (KEY " || DKEY || " VAR DREC"
          "VSAMIO CLOSE UNISET"
-         ERRMSG = 'Defense skirmish: destroyed ' || DL || ' enemy, lost ' || ML || ' fighters.'
       END
    END
    ADDRESS FSS
@@ -92,6 +130,8 @@ ISHERE:
       IF LEFT(THISPLY, 3) <> 'PLY' THEN LEAVE
       CALL SPLITRECORD 'PLWORK', THISPLY
       IF STRIP(WPLRKEY) = STRIP(PLRKEY) THEN ITERATE
+      /* Do not intercept same-team allies */
+      IF STRIP(TEAM) <> '0' & STRIP(TEAM) <> '' & STRIP(WTEAM) = STRIP(TEAM) THEN ITERATE
       IF STRIP(WCURSEC) = THIS_SECTOR & STRIP(WFIGHTERS) > 0 THEN DO
          EC = ENEMIES.0 + 1
          ENEMIES.EC = THISPLY
@@ -219,15 +259,45 @@ BATTLESCREEN:
    CALL FSSCLOSE
 
    CALL BATTLE SENDF, STANCE
-   FIGHTERS = STRIP(FIGHTERS) - WELOSE
-   WFIGHTERS = STRIP(WFIGHTERS) - THEYLOSE
-   IF FIGHTERS < 0 THEN FIGHTERS = 0
-   IF WFIGHTERS < 0 THEN WFIGHTERS = 0
+   /* Enemy armor absorbs initial hits before enemy fighters fall */
+   EN_ARM = STRIP(WARMOR)
+   IF \DATATYPE(EN_ARM, 'W') THEN EN_ARM = 0
+   ARM_HIT = MIN(EN_ARM, THEYLOSE)
+   WARMOR = EN_ARM - ARM_HIT
+   FGT_HIT = THEYLOSE - ARM_HIT
 
-   /* Persist both players' updated fighter counts */
+   FIGHTERS = MAX(0, STRIP(FIGHTERS) - WELOSE)
+   WFIGHTERS = MAX(0, STRIP(WFIGHTERS) - FGT_HIT)
+
+   /* 25% Combat Salvage & Rogue Mercenaries if enemy ship defeated */
+   SALV_MSG = ''
+   IF WFIGHTERS = 0 THEN DO
+      CALL SHIP_STATS STRIP(SHIP)
+      SALV_H = MIN(MAX(0, SH_MAXH - STRIP(HOLDS)), MAX(0, TRUNC(STRIP(WHOLDS) / 4)))
+      SALV_F = TRUNC(STRIP(WFOOD) / 4)
+      SALV_E = TRUNC(STRIP(WEQUIP) / 4)
+      SALV_M = TRUNC(STRIP(WMATL) / 4)
+      HOLDS = STRIP(HOLDS) + SALV_H
+      FREE_S = MAX(0, STRIP(HOLDS) - (STRIP(FOOD) + STRIP(EQUIP) + STRIP(MATL)))
+      SF = MIN(FREE_S, SALV_F) ; FREE_S = FREE_S - SF
+      SE = MIN(FREE_S, SALV_E) ; FREE_S = FREE_S - SE
+      SM = MIN(FREE_S, SALV_M)
+      FOOD  = STRIP(FOOD) + SF ; WFOOD  = MAX(0, STRIP(WFOOD) - SF)
+      EQUIP = STRIP(EQUIP) + SE ; WEQUIP = MAX(0, STRIP(WEQUIP) - SE)
+      MATL  = STRIP(MATL) + SM ; WMATL  = MAX(0, STRIP(WMATL) - SM)
+      IF SALV_H > 0 | SF + SE + SM > 0 THEN
+         SALV_MSG = 'Salvaged +' || SALV_H || ' holds (F:' || SF || ' E:' || SE || ' M:' || SM || ')!'
+      /* Convert defeated player's sector defenses into Rogue Mercenaries */
+      IF LEFT(STRIP(WPLRKEY), 7) <> 'PLY_NPC' THEN
+         CALL MAKE_ROGUES STRIP(WUSERID)
+   END
+
+   /* Persist both players' updated state & notify victim by subspace mail */
    CALL UPDATEUSER
    CALL UPDATEENEMY
-   IF WFIGHTERS = 0 | THEYLOSE >= 500 THEN
+   IF LEFT(STRIP(WPLRKEY), 7) <> 'PLY_NPC' THEN
+      CALL SEND_MAIL STRIP(WUSERID), STRIP(HANDLE) || ' hit you in sec ' || STRIP(CURSEC) || ' (-' || ARM_HIT || ' arm, -' || FGT_HIT || ' ftr).'
+   IF WFIGHTERS = 0 | FGT_HIT >= 500 THEN
       CALL ADDNEWS STRIP(HANDLE) || ' battled ' || ENEMY || ' in sector ' || STRIP(CURSEC) || '!'
 
    /* Show battle outcome */
@@ -235,24 +305,68 @@ BATTLESCREEN:
    CALL FSSINIT
    CALL FSSTITLE 'BATTLE REPORT', #PROT + #YELLOW
    CALL FSSTEXT 'The battle raged across the sector...', 4, 2, , #PROT + #PINK
-   CALL FSSTEXT 'You destroyed ' || THEYLOSE || ' of ' || ENEMY || '''s fighters.', 6, 2, , #PROT + #GREEN
+   CALL FSSTEXT 'You destroyed ' || FGT_HIT || ' fighters and ' || ARM_HIT || ' armor on ' || ENEMY || '.', 6, 2, , #PROT + #GREEN
    CALL FSSTEXT ENEMY || ' destroyed ' || WELOSE || ' of your fighters.', 7, 2, , #PROT + #RED
    CALL FSSTEXT 'Your remaining fighters:  ' || FIGHTERS, 9, 2, , #PROT + #YELLOW
    CALL FSSTEXT ENEMY || '''s remaining fighters: ' || WFIGHTERS, 10, 2, , #PROT + #YELLOW
+   IF SALV_MSG <> '' THEN
+      CALL FSSTEXT SALV_MSG, 12, 2, , #PROT + #TURQ
    IF FIGHTERS > 0 THEN DO
       IF WFIGHTERS = 0 THEN
          RESLT = 'Glorious victory! Enemy forces have been eliminated.'
-      ELSE IF THEYLOSE > WELOSE THEN
+      ELSE IF FGT_HIT > WELOSE THEN
          RESLT = 'You gained the upper hand, though the fight is not over.'
       ELSE
          RESLT = 'Your forces took heavy losses, but held the line.'
    END
    ELSE
       RESLT = 'Your fighters were wiped out! You barely escaped.'
-   CALL FSSTEXT RESLT, 13, 2, , #PROT + #WHITE
+   CALL FSSTEXT RESLT, 14, 2, , #PROT + #WHITE
    CALL FSSTEXT 'PRESS ENTER TO CONTINUE', 23, 2, , #PROT + #WHITE
    CALL FSSREFRESH()
    CALL FSSCLOSE
+   RETURN
+
+MAKE_ROGUES:
+   /* Convert all sector defenses owned by a defeated player to ROGUE */
+   ARG DEAD_UID
+   DROP RKEYS.
+   RKEYS.0 = 0
+   ADDRESS TSO
+   "VSAMIO OPEN UNISET (READ"
+   IF RC = 0 THEN DO
+      "VSAMIO LOCATE UNISET (KEY DEF"
+      IF RC = 0 THEN DO FOREVER
+         DREC = ''
+         "VSAMIO READ UNISET (NEXT VAR DREC"
+         IF RC <> 0 | LEFT(DREC, 3) <> 'DEF' THEN LEAVE
+         CALL SPLITRECORD 'DEFENSE', DREC
+         IF STRIP(DOWNER) = DEAD_UID THEN DO
+            RC_I = RKEYS.0 + 1
+            RKEYS.RC_I = LEFT(DREC, 20)
+            RKEYS.0 = RC_I
+         END
+      END
+      "VSAMIO CLOSE UNISET"
+   END
+   IF RKEYS.0 > 0 THEN DO
+      "VSAMIO OPEN UNISET (UPDATE"
+      IF RC = 0 THEN DO
+         DO RI = 1 TO RKEYS.0
+            DREC = ''
+            "VSAMIO READ UNISET (KEY " || RKEYS.RI || " UPDATE VAR DREC"
+            IF RC = 0 THEN DO
+               CALL SPLITRECORD 'DEFENSE', DREC
+               DOWNER = 'ROGUE'
+               DPOSTURE = '4'
+               DREC = LEFT(SETRECORD('DEFENSE'), 256)
+               "VSAMIO WRITE UNISET (KEY " || RKEYS.RI || " VAR DREC"
+            END
+         END
+         "VSAMIO CLOSE UNISET"
+      END
+   END
+   ADDRESS FSS
    RETURN
 
 UPDATEENEMY:

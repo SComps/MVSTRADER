@@ -1,13 +1,16 @@
 /* REXX */
-/* GALACTIC HUB: NEWS, LEADERBOARD, BOOKMARKS, MY PLANETS, CORPORATIONS */
-ARG GAL_DIRECT
+/* GALACTIC HUB: NEWS, LEADERBOARD, BOOKMARKS, PLANETS, CORPS, COMMS, INTEL */
+PARSE ARG GAL_DIRECT
 GAL_DIRECT = STRIP(TRANSLATE(GAL_DIRECT))
+PARSE VALUE GAL_DIRECT WITH GAL_W1 GAL_W2
 SELECT
-   WHEN GAL_DIRECT = 'NEWS' THEN DO ; CALL SHOW_NEWS ; RETURN ; END
-   WHEN GAL_DIRECT = 'SCORES' THEN DO ; CALL SHOW_SCORES ; RETURN ; END
-   WHEN GAL_DIRECT = 'BMK' THEN DO ; CALL SHOW_BOOKMARKS ; RETURN ; END
-   WHEN GAL_DIRECT = 'PLANETS' THEN DO ; CALL SHOW_MYPLANETS ; RETURN ; END
-   WHEN GAL_DIRECT = 'TEAM' THEN DO ; CALL SHOW_CORP ; RETURN ; END
+   WHEN GAL_W1 = 'NEWS' THEN DO ; CALL SHOW_NEWS ; RETURN ; END
+   WHEN GAL_W1 = 'SCORES' THEN DO ; CALL SHOW_SCORES ; RETURN ; END
+   WHEN GAL_W1 = 'BMK' THEN DO ; CALL SHOW_BOOKMARKS ; RETURN ; END
+   WHEN GAL_W1 = 'PLANETS' THEN DO ; CALL SHOW_MYPLANETS ; RETURN ; END
+   WHEN GAL_W1 = 'TEAM' THEN DO ; CALL SHOW_CORP ; RETURN ; END
+   WHEN GAL_W1 = 'MAIL' THEN DO ; CALL SHOW_COMMS ; RETURN ; END
+   WHEN GAL_W1 = 'INTEL' THEN DO ; CALL SHOW_INTEL GAL_W2 ; RETURN ; END
    OTHERWISE NOP
 END
 
@@ -23,8 +26,10 @@ DO WHILE GLEAVING = 0
    CALL FSSTEXT '3. Sector Bookmarks (save & autopilot by name: A <name>)', 7, 4, , #PROT + #TURQ
    CALL FSSTEXT '4. My Planets (list & autopilot to owned planets)', 8, 4, , #PROT + #WHITE
    CALL FSSTEXT '5. Corporation / Team (current Team: ' || STRIP(TEAM) || ')', 9, 4, , #PROT + #WHITE
-   CALL FSSTEXT 'Select option (1-5):', 13, 4, , #PROT + #GREEN
-   CALL FSSFIELD 'ZGSEL', 13, 26, 1, #YELLOW + #USCORE, ''
+   CALL FSSTEXT '6. Subspace Comms (Read Mailbox / Send Player or Team Mail)', 10, 4, , #PROT + #TURQ
+   CALL FSSTEXT '7. Remote Port Intel (Query any undefended sector port)', 11, 4, , #PROT + #YELLOW
+   CALL FSSTEXT 'Select option (1-7):', 14, 4, , #PROT + #GREEN
+   CALL FSSFIELD 'ZGSEL', 14, 26, 1, #YELLOW + #USCORE, ''
    CALL FSSTEXT '<ENTER> Open   <PFK03> Return to Ship Status', 22, 4, , #PROT + #PINK
    CALL FSSTEXT LEFT(GMSG, 75), 24, 3, , #PROT + #YELLOW
    GMSG = COPIES(' ', 75)
@@ -49,7 +54,9 @@ DO WHILE GLEAVING = 0
                IF STRIP(GETG('GAL_AUTO')) <> '' THEN GLEAVING = 1
             END
             WHEN GSEL = '5' THEN CALL SHOW_CORP
-            OTHERWISE IF GSEL <> '' THEN GMSG = 'Enter 1 to 5.'
+            WHEN GSEL = '6' THEN CALL SHOW_COMMS
+            WHEN GSEL = '7' THEN CALL SHOW_INTEL ''
+            OTHERWISE IF GSEL <> '' THEN GMSG = 'Enter 1 to 7.'
          END
       END
       OTHERWISE NOP
@@ -93,7 +100,7 @@ SHOW_NEWS:
          ROW_N = ROW_N + 1
       END
    END
-   CALL FSSTEXT 'Press any key to return', 23, 3, , #PROT + #PINK
+   CALL FSSTEXT '<PFK03> Return', 23, 3, , #PROT + #PINK
    CALL FSSREFRESH()
    CALL FSSCLOSE
    RETURN
@@ -332,4 +339,148 @@ SHOW_CORP:
    CALL UPDATEUSER
    IF NT = 0 THEN GMSG = 'You are now flying Independent (Team 0).'
    ELSE GMSG = 'You have joined Corporation / Team ' || NT || '!'
+   RETURN
+
+SHOW_COMMS:
+   /* Check unread mailbox first, then offer to send player/team mail */
+   CALL CHECK_MAIL
+   CMSG = COPIES(' ', 75)
+   DO FOREVER
+      ADDRESS FSS
+      CALL FSSINIT
+      CALL FSSTITLE 'SUBSPACE COMMS - SHIP-TO-SHIP TRANSMITTER', #PROT + #TURQ
+      CALL FSSTEXT 'Warming up the Chambers coil... Send a subspace message:', 4, 3, , #PROT + #WHITE
+      CALL FSSTEXT 'Recipient USERID (or TEAM to broadcast to Team ' || STRIP(TEAM) || '):', 7, 3, , #PROT + #GREEN
+      CALL FSSFIELD 'ZTO', 7, 60, 8, #YELLOW + #USCORE, ''
+      CALL FSSTEXT 'Message (up to 65 chars):', 10, 3, , #PROT + #GREEN
+      CALL FSSFIELD 'ZMSG', 11, 3, 65, #YELLOW + #USCORE, ''
+      CALL FSSTEXT '<ENTER> Transmit   <PFK03> Return', 22, 3, , #PROT + #PINK
+      CALL FSSTEXT LEFT(CMSG, 75), 24, 3, , #PROT + #YELLOW
+      CMSG = COPIES(' ', 75)
+      CALL FSSCURSOR 'ZTO'
+      CK = FSSREFRESH()
+      MTO = STRIP(TRANSLATE(FSSFGET('ZTO')))
+      MTXT = STRIP(FSSFGET('ZMSG'))
+      CALL FSSCLOSE
+      IF CK = #PFK03 THEN RETURN
+      IF CK <> #ENTER THEN ITERATE
+      IF MTO = '' | MTXT = '' THEN DO
+         CMSG = 'Enter both a recipient (USERID or TEAM) and a message.'
+         ITERATE
+      END
+      IF MTO = 'TEAM' THEN DO
+         IF STRIP(TEAM) = '0' THEN DO
+            CMSG = 'You are not in a Team/Corporation (join one in option 5).'
+            ITERATE
+         END
+         SENTC = 0
+         DROP TLIST.
+         TLIST.0 = 0
+         ADDRESS TSO
+         "VSAMIO OPEN UNISET (READ"
+         IF RC = 0 THEN DO
+            "VSAMIO LOCATE UNISET (KEY PLY"
+            IF RC = 0 THEN DO FOREVER
+               PREC = ''
+               "VSAMIO READ UNISET (NEXT VAR PREC"
+               IF RC <> 0 | LEFT(PREC, 3) <> 'PLY' THEN LEAVE
+               IF LEFT(PREC, 7) = 'PLY_NPC' THEN ITERATE
+               CALL SPLITRECORD 'PLWORK', PREC
+               IF STRIP(WTEAM) = STRIP(TEAM) & STRIP(WUSERID) <> STRIP(UID) THEN DO
+                  TC = TLIST.0 + 1
+                  TLIST.TC = STRIP(WUSERID)
+                  TLIST.0 = TC
+               END
+            END
+            "VSAMIO CLOSE UNISET"
+         END
+         ADDRESS FSS
+         DO TI = 1 TO TLIST.0
+            CALL SEND_MAIL TLIST.TI, '(TEAM) ' || STRIP(UID) || ': ' || MTXT
+            SENTC = SENTC + 1
+         END
+         CMSG = 'Broadcast transmitted to ' || SENTC || ' team member(s).'
+      END
+      ELSE DO
+         CALL SEND_MAIL MTO, STRIP(UID) || ': ' || MTXT
+         CMSG = 'Subspace message transmitted to ' || MTO || '.'
+      END
+   END
+   RETURN
+
+SHOW_INTEL:
+   ARG ISEC
+   ISEC = STRIP(ISEC)
+   IF ISEC = '' THEN DO
+      ADDRESS FSS
+      CALL FSSINIT
+      CALL FSSTITLE 'SHIP COMPUTER - REMOTE PORT INTEL', #PROT + #YELLOW
+      CALL FSSTEXT 'Query port inventory & prices for any undefended sector.', 4, 3, , #PROT + #TURQ
+      CALL FSSTEXT 'Target Sector (1-' || MAXSECTORS || '):', 8, 3, , #PROT + #GREEN
+      CALL FSSFIELD 'ZISEC', 8, 32, 8, #YELLOW + #USCORE, STRIP(CURSEC) || ' '
+      CALL FSSTEXT '<ENTER> Scan Port   <PFK03> Cancel', 22, 3, , #PROT + #PINK
+      CALL FSSCURSOR 'ZISEC'
+      IK = FSSREFRESH()
+      ISEC = STRIP(FSSFGET('ZISEC'))
+      CALL FSSCLOSE
+      IF IK <> #ENTER THEN RETURN
+   END
+   IF \DATATYPE(ISEC, 'W') | ISEC < 1 | ISEC > MAXSECTORS THEN DO
+      GMSG = 'Invalid sector number.'
+      RETURN
+   END
+
+   /* Check if enemy defenses block telemetry */
+   DKEY = FIXKEY('DEF' || ISEC)
+   SKEY = FIXKEY('SEC' || ISEC)
+   BLOCKED = 0
+   IPORTREC = ''
+   ADDRESS TSO
+   "VSAMIO OPEN UNISET (READ"
+   IF RC = 0 THEN DO
+      DREC = ''
+      "VSAMIO READ UNISET (KEY " || DKEY || " VAR DREC"
+      IF RC = 0 & LEFT(DREC, 20) = DKEY THEN DO
+         CALL SPLITRECORD 'DEFENSE', DREC
+         IF STRIP(DOWNER) <> '' & STRIP(DOWNER) <> STRIP(UID) & STRIP(DFIGHTERS) > 0 THEN
+            BLOCKED = 1
+      END
+      IF BLOCKED = 0 THEN DO
+         SREC = ''
+         "VSAMIO READ UNISET (KEY " || SKEY || " VAR SREC"
+         IF RC = 0 & LEFT(SREC, 20) = SKEY THEN DO
+            /* Extract KPORT directly (offset 87, len 20 in SECTOR) */
+            IPKEY = STRIP(SUBSTR(SREC, 87, 20))
+            IF IPKEY <> '' THEN DO
+               "VSAMIO READ UNISET (KEY " || IPKEY || " VAR IPORTREC"
+            END
+         END
+      END
+      "VSAMIO CLOSE UNISET"
+   END
+   ADDRESS FSS
+
+   IF BLOCKED = 1 THEN DO
+      GMSG = 'Sensor jam: hostile defenses block port telemetry in sector ' || ISEC || '.'
+      RETURN
+   END
+   IF IPORTREC = '' THEN DO
+      GMSG = 'No port detected in sector ' || ISEC || '.'
+      RETURN
+   END
+
+   /* Preserve current sector's port variables while displaying remote port */
+   HOLD_PORT = SETRECORD('PORT')
+   CALL SPLITRECORD 'PORT', IPORTREC
+   CALL PORTMARKET
+   ADDRESS FSS
+   CALL FSSINIT
+   CALL FSSTITLE 'REMOTE PORT INTEL - SECTOR ' || ISEC || ' (' || STRIP(TNAME) || ')', #PROT + #YELLOW
+   CALL FSSTEXT PORTLINE1 || '  Base:' || STRIP(TFPRICE), 6, 4, , #PROT + #WHITE
+   CALL FSSTEXT PORTLINE2 || '  Base:' || STRIP(TEPRICE), 8, 4, , #PROT + #WHITE
+   CALL FSSTEXT PORTLINE3 || '  Base:' || STRIP(TMPRICE), 10, 4, , #PROT + #WHITE
+   CALL FSSTEXT '<PFK03> Return', 22, 4, , #PROT + #PINK
+   CALL FSSREFRESH()
+   CALL FSSCLOSE
+   CALL SPLITRECORD 'PORT', HOLD_PORT
    RETURN

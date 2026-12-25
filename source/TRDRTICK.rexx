@@ -72,6 +72,21 @@ OFFS = DCL('PFOOD', , 18, 'CHAR')
 OFFS = DCL('PEQUIP', , 18, 'CHAR')
 OFFS = DCL('PMATL', , 18, 'CHAR')
 OFFS = DCL('PMONEY', , 20, 'CHAR')
+OFFS = DCL('PPROD_F', , 3, 'CHAR')
+OFFS = DCL('PPROD_E', , 3, 'CHAR')
+OFFS = DCL('PPROD_M', , 3, 'CHAR')
+
+OFFS = DCL('$DEFINE', 'DEFENSE')
+OFFS = DCL('DEFKEY', 1, 20, 'CHAR')
+OFFS = DCL('DROW', , 4, 'CHAR')
+OFFS = DCL('DCOL', , 4, 'CHAR')
+OFFS = DCL('DOWNER', , 8, 'CHAR')
+OFFS = DCL('DPOSTURE', , 1, 'CHAR')
+OFFS = DCL('DFIGHTERS', , 15, 'CHAR')
+OFFS = DCL('DMINES', , 15, 'CHAR')
+OFFS = DCL('DNUKE', , 1, 'CHAR')
+OFFS = DCL('DNUKE_FOR', , 6, 'CHAR')
+OFFS = DCL('DBOOT', , 1, 'CHAR')
 
 OFFS = DCL('$DEFINE', 'PLWORK')
 OFFS = DCL('WPLRKEY', 1, 20, 'CHAR')
@@ -96,6 +111,7 @@ OFFS = DCL('WSUSPEND', , 1, 'CHAR')
 OFFS = DCL('WCURSEC', , 8, 'CHAR')
 OFFS = DCL('WAUTOPAY', , 1, 'CHAR')
 OFFS = DCL('WWELC', , 1, 'CHAR')
+OFFS = DCL('WARMOR', , 6, 'CHAR')
 
 OFFS = DCL('$DEFINE', 'BANK')
 OFFS = DCL('BNKKEY', 1, 20, 'CHAR')
@@ -189,8 +205,10 @@ RUN_TICK:
    LASTDATE = DATE('S')
 
    CALL ENSURE_SOL
+   CALL MAINTAIN_STRONGHOLD
    CALL MOVE_WANDERER
    CALL MOVE_NPCS
+   CALL PRODUCE_PLANETS
    CALL UPDATE_PORTS
    CALL UPDATE_BANKS
    CALL SPAWN_LOTTERY
@@ -458,7 +476,90 @@ DISPATCH_BOUNTY:
       BREC = LEFT(SETRECORD('PLWORK'), 256)
       "VSAMIO WRITE UNISET (KEY " || BKEY || " VAR BREC"
       CALL STC_NEWS 'Bounty Hunter dispatched after ' || DEBTOR || ' for overdue loan!'
+      CALL STC_MAIL DEBTOR, 'BANK ALERT: Bounty Hunter dispatched to sec ' || TSEC || ' for overdue loan!'
    END
+   RETURN
+
+MAINTAIN_STRONGHOLD:
+   /* Maintain conquerable Cabal Stronghold in deep space (Sector 85085) */
+   SH_SEC = 85085
+   SH_KEY = FIXKEY('DEF' || SH_SEC)
+   SH_REC = ''
+   "VSAMIO READ UNISET (KEY " || SH_KEY || " UPDATE VAR SH_REC"
+   IF RC = 0 & LEFT(SH_REC, 20) = SH_KEY THEN DO
+      CALL SPLITRECORD 'DEFENSE', SH_REC
+      IF STRIP(DOWNER) = 'CABAL' THEN DO
+         CF = STRIP(DFIGHTERS)
+         IF \DATATYPE(CF, 'W') | CF <= 0 THEN DO
+            DFIGHTERS = 1500
+            CALL STC_NEWS 'Intelligence: Cabal Invasion Fleet regrouped at Sector 85085!'
+         END
+         ELSE IF CF < 2000 THEN
+            DFIGHTERS = MIN(2000, CF + 250)
+         SH_REC = LEFT(SETRECORD('DEFENSE'), 256)
+         "VSAMIO WRITE UNISET (KEY " || SH_KEY || " VAR SH_REC"
+      END
+   END
+   ELSE DO
+      CALL SPLITRECORD 'DEFENSE', ''
+      DEFKEY = SH_KEY ; DROW = 244 ; DCOL = 35
+      DOWNER = 'CABAL' ; DPOSTURE = '4' ; DFIGHTERS = 2000 ; DMINES = 50
+      SH_REC = LEFT(SETRECORD('DEFENSE'), 256)
+      "VSAMIO WRITE UNISET (KEY " || SH_KEY || " VAR SH_REC"
+      CALL STC_NEWS 'Alert: Cabal Stronghold detected in Sector 85085 (50,000 cr bounty)!'
+   END
+   RETURN
+
+PRODUCE_PLANETS:
+   /* Generate commodities on player-owned planets based on productivity */
+   DROP PKEYS.
+   PKEYS.0 = 0
+   "VSAMIO LOCATE UNISET (KEY PLA"
+   IF RC = 0 THEN DO FOREVER
+      PREC = ''
+      "VSAMIO READ UNISET (NEXT VAR PREC"
+      IF RC <> 0 | LEFT(PREC, 3) <> 'PLA' THEN LEAVE
+      IF LEFT(PREC, 12) = 'PLA_WANDERER' THEN ITERATE
+      CALL SPLITRECORD 'PLANET', PREC
+      PO = STRIP(POWNER)
+      IF PO <> '' & PO <> '0' & PO <> 'FED' THEN DO
+         PC = PKEYS.0 + 1
+         PKEYS.PC = LEFT(PREC, 20)
+         PKEYS.0 = PC
+      END
+   END
+   DO PI = 1 TO PKEYS.0
+      PK = PKEYS.PI
+      PREC = ''
+      "VSAMIO READ UNISET (KEY " || PK || " UPDATE VAR PREC"
+      IF RC <> 0 | LEFT(PREC, 20) <> PK THEN ITERATE
+      CALL SPLITRECORD 'PLANET', PREC
+      PF = STRIP(PPROD_F) ; IF \DATATYPE(PF, 'W') | PF < 1 THEN PF = 1
+      PE = STRIP(PPROD_E) ; IF \DATATYPE(PE, 'W') | PE < 1 THEN PE = 1
+      PM = STRIP(PPROD_M) ; IF \DATATYPE(PM, 'W') | PM < 1 THEN PM = 1
+      PFOOD  = ADD_PROD(STRIP(PFOOD), PF)
+      PEQUIP = ADD_PROD(STRIP(PEQUIP), PE)
+      PMATL  = ADD_PROD(STRIP(PMATL), PM)
+      PREC = LEFT(SETRECORD('PLANET'), 256)
+      "VSAMIO WRITE UNISET (KEY " || PK || " VAR PREC"
+   END
+   RETURN
+
+ADD_PROD:
+   ARG AP_CUR, AP_RATE
+   IF \DATATYPE(AP_CUR, 'W') THEN AP_CUR = 0
+   AP_CAP = AP_RATE * 50000
+   IF AP_CUR < AP_CAP THEN RETURN AP_CUR + (AP_RATE * 500)
+   RETURN MIN(9999999, AP_CUR + (AP_RATE * 50))
+
+STC_MAIL:
+   PARSE ARG SM_TO, SM_TXT
+   SM_TO = LEFT(STRIP(TRANSLATE(SM_TO)), 8)
+   IF SM_TO = '' THEN RETURN
+   SM_SEQ = TRANSLATE(TIME(), '', ':') || RIGHT(RANDOM(0, 99), 2, '0')
+   SM_KEY = FIXKEY('MSG' || SM_TO || '_' || SM_SEQ)
+   SM_REC = LEFT(SM_KEY || LEFT(TIME(), 5) || ' ' || SM_TXT, 256)
+   "VSAMIO WRITE UNISET (KEY " || SM_KEY || " VAR SM_REC"
    RETURN
 
 POST_TICK_NEWS:

@@ -19,7 +19,9 @@ MVS Trader is a TradeWars-inspired 3270 full-screen space trading and strategy g
 | `PF8` / `B` / `BANK` | Galactic Central Bank |
 | `PF9` / `SHIP` | Shipyard, Armory, Black Market, Genesis & Sector Defenses |
 | `PF10` / `MACRO` | Macro Manager (`@name <reps>` to run saved macros) |
-| `PF11` / `GALAXY` | Galactic Network Hub (News, Hall of Fame, Bookmarks, My Planets, Teams) |
+| `PF11` / `GALAXY` | Galactic Network Hub (News, Hall of Fame, Bookmarks, My Planets, Teams, Subspace Comms, Remote Port Intel) |
+| `MAIL` / `INTEL <sec>` | Open Subspace Comms / Query remote undefended port telemetry |
+| `GAMBLE` | Harry Mudd's Klin Zha Spindles Casino (Sol Starport, Sector 5) |
 | `REPLAY <n> <reps>` | Replay your last `<n>` moves/actions `<reps>` times |
 
 ### 3×3 Tactical Mini-Map Legend
@@ -43,11 +45,13 @@ MVS Trader is a TradeWars-inspired 3270 full-screen space trading and strategy g
 
 ## Port Trading (`PF4`)
 - Ports buy and sell three commodities: **Food**, **Equipment**, and **Material**.
+- **Dynamic Supply/Demand Pricing:** Abundant port stock lowers prices (up to `-25%`), while depleted stock raises prices (up to `+25%`), rewarding exploration and private ports.
 - **Quick-Trade keys:**
   - `PF4` — **Auto-Sell All** commodities the port is buying.
   - `PF5` — **Auto-Buy Max** of what the port is selling to fill free cargo holds.
   - `PF6` — Jump straight to the **Galactic Central Bank**.
-- Selecting a specific commodity opens the interactive **Trade / Haggle** screen where you can counter-offer for a better price.
+  - `PF7` (at Sol Starport, Sector 5) — **Harry Mudd's Casino** (double-or-nothing Klin Zha Spindles).
+- Selecting a specific commodity opens the **3-Round Haggle** screen where the merchant smoothly adjusts toward reasonable counter-offers (or walks away if insulted).
 
 ---
 
@@ -56,7 +60,10 @@ MVS Trader is a TradeWars-inspired 3270 full-screen space trading and strategy g
   - `PF4` — Claim or Rename planet (outside the Safe Zone).
   - `PF5` — Upgrade Cargo Holds (up to your hull class maximum).
   - `PF6` — Set Defense Posture (`OPEN`, `TOLL`, or `HOSTILE`).
-- **Hostile Planets:** Landing on another player's defended planet initiates **Planetary Invasion**, allowing you to assault with Fighters or launch a Nuke.
+  - `PF7` — **Invest Productivity:** Upgrade per-tick production for Food (`500 cr`, max `10`), Equipment (`700 cr`, max `20`), or Material (`100 cr`, max `30`). `TRDRTICK` automatically generates commodities on player-owned planets each tick.
+  - `PF8` — **Take All:** Fills free holds starting with highest-value cargo (Equipment → Material → Food).
+  - `PF9` — **Destroy Planet:** Outside the Safe Zone, requires ≥50 fighters (costs 30 fighters and draws an angry warning from Imperial Trade Command).
+- **Hostile Planets:** Landing on another player's defended planet initiates **Planetary Invasion**, allowing you to assault with Fighters or launch a Nuke (notifying the previous owner via Subspace Mail).
 - **The Wanderer:** A legendary resource-rich planet relocated periodically by `TRDRTICK` — watch the Galactic News feed for rumors of its coordinates!
 
 ---
@@ -70,10 +77,18 @@ MVS Trader is a TradeWars-inspired 3270 full-screen space trading and strategy g
 
 ---
 
-## Shipyard & Tactical Systems (`PF9`)
-- **Ship Hulls:** Upgrade across 5 classes — *Shuttle*, *Scout*, *Merchant Freighter*, *Corvette*, and *Dreadnought* (increasing max holds and fighter capacity).
-- **Armory & Black Market:** Buy Fighters, Mines, **Genesis Devices** (create a new planet in an empty sector), **Nukes**, and **Warp Boots** (emergency escape from hostile sector defenses).
-- **Deploy Sector Defenses:** Station Fighters and Mines in any sector outside the Safe Zone.
+## Shipyard, Armor, Combat & Stronghold (`PF9`)
+- **Ship Hulls:** Upgrade across 5 classes — *Shuttle*, *Scout*, *Merchant Freighter*, *Corvette*, and *Dreadnought* (increasing max holds, fighter capacity, and armor capacity).
+- **Armory & Black Market:** Buy Fighters, Mines, **Ship Armor** (100 cr/pt; absorbs mine blasts and enemy fighter volleys first, and pays 5 Armor to retreat safely when out of fighters), **Genesis Devices**, **Nukes**, and **Warp Boots**.
+- **25% Combat Salvage & Rogue Mercenaries:** Defeating an enemy ship salvages up to 25% of its cargo holds and goods. When a player is defeated, their orphaned sector defenses turn into **Rogue Mercenaries** hostile to everyone.
+- **Cabal Stronghold (Sector 85085):** A fortified NPC invasion fleet maintained by `TRDRTICK`. Defeating it awards a **50,000 cr Imperial Commendation** and a Galactic News headline!
+- **Deploy Sector Defenses:** Station Fighters and Mines in any sector outside the Safe Zone (blocking rival Remote Port Intel scans).
+
+---
+
+## Subspace Comms & Remote Port Intel (`PF11`)
+- **Offline Subspace Mailbox:** Combat hits, planet captures, bounty hunter alerts, and player/team messages are delivered automatically at logon and via `PF11 -> 6` (or `MAIL`).
+- **Remote Port Intel (`PF11 -> 7` or `INTEL <sec>`):** Query any sector's port inventory and prices remotely — unless hostile sector defenses jam telemetry.
 
 ---
 

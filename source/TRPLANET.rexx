@@ -9,6 +9,9 @@ END
 PLEAVING = 0
 PLANERROR = COPIES(' ', 75)
 CALL READPLANET THISPLANET
+IF \DATATYPE(STRIP(PPROD_F), 'W') | STRIP(PPROD_F) < 1 THEN PPROD_F = 1
+IF \DATATYPE(STRIP(PPROD_E), 'W') | STRIP(PPROD_E) < 1 THEN PPROD_E = 1
+IF \DATATYPE(STRIP(PPROD_M), 'W') | STRIP(PPROD_M) < 1 THEN PPROD_M = 1
 /* Enforce hostile / team planetary defenses before landing (outside Safe Zone) */
 IF \IS_SAFEZONE(CURSEC) & STRIP(POWNER) <> '0' & STRIP(POWNER) <> '' & STRIP(POWNER) <> STRIP(USERID) THEN DO
    IF (STRIP(PPOSTURE) = '4' | STRIP(PPOSTURE) = '3') & STRIP(PFIGHTERS) > 0 THEN DO
@@ -56,9 +59,11 @@ INVADE_PLANET:
          CALL UPDATEPLANET
          IMSG = 'Direct hit! Nuke wiped out ' || KILLED || ' planetary fighters!'
          IF PFIGHTERS = 0 THEN DO
+            OLD_OWN = STRIP(POWNER)
             POWNER = STRIP(USERID)
             PPOSTURE = '0'
             CALL UPDATEPLANET
+            CALL SEND_MAIL OLD_OWN, STRIP(HANDLE) || ' nuked & captured your planet ' || STRIP(PNAME) || '!'
             CALL ADDNEWS STRIP(HANDLE) || ' captured planet ' || STRIP(PNAME) || '!'
             PLANERROR = 'Planetary defenses eliminated! You now control ' || STRIP(PNAME) || '!'
             RETURN 1
@@ -80,9 +85,11 @@ INVADE_PLANET:
          CALL UPDATEUSER
          CALL UPDATEPLANET
          IF PFIGHTERS = 0 THEN DO
+            OLD_OWN = STRIP(POWNER)
             POWNER = STRIP(USERID)
             PPOSTURE = '0'
             CALL UPDATEPLANET
+            CALL SEND_MAIL OLD_OWN, STRIP(HANDLE) || ' conquered your planet ' || STRIP(PNAME) || '!'
             CALL ADDNEWS STRIP(HANDLE) || ' conquered planet ' || STRIP(PNAME) || '!'
             PLANERROR = 'Victory! You conquered ' || STRIP(PNAME) || ' (lost ' || MY_LOSS || ' fighters).'
             RETURN 1
@@ -118,18 +125,22 @@ SHOWPLANET:
    CALL FSSTEXT 'Resource', 5, 3, , #PROT + #WHITE
    CALL FSSTEXT 'On Planet', 5, 25, , #PROT + #WHITE
    CALL FSSTEXT 'On Ship', 5, 45, , #PROT + #WHITE
+   CALL FSSTEXT 'Prod/Tick', 5, 62, , #PROT + #WHITE
 
    CALL FSSTEXT '1. Food', 7, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(PFOOD, 12), 7, 25, , #PROT + #YELLOW
    CALL FSSTEXT RIGHTADJ(FOOD, 12), 7, 45, , #PROT + #WHITE
+   CALL FSSTEXT STRIP(PPROD_F) || '/10', 7, 64, , #PROT + #TURQ
 
    CALL FSSTEXT '2. Equipment', 8, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(PEQUIP, 12), 8, 25, , #PROT + #YELLOW
    CALL FSSTEXT RIGHTADJ(EQUIP, 12), 8, 45, , #PROT + #WHITE
+   CALL FSSTEXT STRIP(PPROD_E) || '/20', 8, 64, , #PROT + #TURQ
 
    CALL FSSTEXT '3. Material', 9, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(PMATL, 12), 9, 25, , #PROT + #YELLOW
    CALL FSSTEXT RIGHTADJ(MATL, 12), 9, 45, , #PROT + #WHITE
+   CALL FSSTEXT STRIP(PPROD_M) || '/30', 9, 64, , #PROT + #TURQ
 
    CALL FSSTEXT '4. Credits (Bank)', 10, 3, , #PROT + #GREEN
    CALL FSSTEXT RIGHTADJ(PMONEY, 12), 10, 25, , #PROT + #YELLOW
@@ -150,8 +161,9 @@ SHOWPLANET:
    CALL FSSTEXT 'Select resource (1-7) to Take / Leave:', 16, 3, , #PROT + #GREEN
    CALL FSSFIELD 'ZSEL', 16, 43, 1, #YELLOW + #USCORE, ''
 
-   CALL FSSTEXT 'Planet Actions:', 19, 3, , #PROT + #TURQ
-   CALL FSSTEXT '<PFK04> Claim/Rename  <PFK05> Upgrade Holds  <PFK06> Defense Posture', 20, 3, , #PROT + #WHITE
+   CALL FSSTEXT 'Planet Actions:', 18, 3, , #PROT + #TURQ
+   CALL FSSTEXT '<PF4> Claim/Rename  <PF5> Upgrade Holds  <PF6> Defense Posture', 19, 3, , #PROT + #WHITE
+   CALL FSSTEXT '<PF7> Invest Prod   <PF8> Take All Cargo <PF9> Destroy Planet', 20, 3, , #PROT + #WHITE
    CALL FSSTEXT '<ENTER> Transfer Resource   <PFK03> Liftoff', 22, 3, , #PROT + #PINK
    CALL FSSTEXT LEFT(PLANERROR, 75), 24, 3, , #PROT + #YELLOW
    PLANERROR = COPIES(' ', 75)
@@ -174,6 +186,9 @@ SHOWPLANET:
       WHEN RKEY = #PFK04 THEN CALL CLAIMPLANET
       WHEN RKEY = #PFK05 THEN CALL ADDHOLDS
       WHEN RKEY = #PFK06 THEN CALL DEFENSESCREEN
+      WHEN RKEY = #PFK07 THEN CALL INVEST_PROD
+      WHEN RKEY = #PFK08 THEN CALL TAKE_ALL
+      WHEN RKEY = #PFK09 THEN CALL DESTROY_PLANET
       WHEN RKEY = #ENTER THEN DO
          IF WORDPOS(PSEL, '1 2 3 4 5 6 7') > 0 THEN
             CALL TRANSFER_ITEM PSEL
@@ -438,4 +453,126 @@ CLAIMPLANET:
       END
    END
    CALL FSSCLOSE
+   RETURN
+
+INVEST_PROD:
+   IF \CANACCESS() THEN RETURN
+   IF IS_SAFEZONE(CURSEC) | STRIP(POWNER) = 'FED' THEN DO
+      PLANERROR = 'Federation Safe Zone worlds cannot be privately developed.'
+      RETURN
+   END
+   ADDRESS FSS
+   CALL FSSINIT
+   CALL FSSTITLE 'PLANETARY PRODUCTIVITY INVESTMENT', #PROT
+   CALL FSSTEXT 'Planet: ' || STRIP(PNAME) || '   Credits: ' || STRIP(MONEY), 3, 3, , #PROT + #YELLOW
+   CALL FSSTEXT '1. Food Production      (500 cr/lvl, current ' || STRIP(PPROD_F) || '/10)', 6, 3, , #PROT + #GREEN
+   CALL FSSTEXT '2. Equipment Production (700 cr/lvl, current ' || STRIP(PPROD_E) || '/20)', 7, 3, , #PROT + #GREEN
+   CALL FSSTEXT '3. Material Production  (100 cr/lvl, current ' || STRIP(PPROD_M) || '/30)', 8, 3, , #PROT + #GREEN
+   CALL FSSTEXT 'Select commodity (1-3):', 11, 3, , #PROT + #TURQ
+   CALL FSSFIELD 'ZPI', 11, 28, 1, #YELLOW + #USCORE, ''
+   CALL FSSTEXT 'Levels to add:', 13, 3, , #PROT + #TURQ
+   CALL FSSFIELD 'ZPL', 13, 28, 3, #YELLOW + #USCORE, '1 '
+   CALL FSSTEXT '<ENTER> Invest   <PFK03> Cancel', 22, 3, , #PROT + #PINK
+   CALL FSSCURSOR 'ZPI'
+   PK = FSSREFRESH()
+   PI = STRIP(FSSFGET('ZPI'))
+   PL = STRIP(FSSFGET('ZPL'))
+   CALL FSSCLOSE
+   IF PK <> #ENTER | WORDPOS(PI, '1 2 3') = 0 THEN RETURN
+   IF \DATATYPE(PL, 'W') | PL <= 0 THEN DO
+      PLANERROR = 'Enter a positive number of levels.'
+      RETURN
+   END
+   SELECT
+      WHEN PI = '1' THEN DO ; UCOST = 500 ; CURP = STRIP(PPROD_F) ; MAXP = 10 ; PN = 'Food' ; END
+      WHEN PI = '2' THEN DO ; UCOST = 700 ; CURP = STRIP(PPROD_E) ; MAXP = 20 ; PN = 'Equipment' ; END
+      OTHERWISE DO ; UCOST = 100 ; CURP = STRIP(PPROD_M) ; MAXP = 30 ; PN = 'Material' ; END
+   END
+   IF CURP + PL > MAXP THEN DO
+      PLANERROR = PN || ' productivity cannot exceed ' || MAXP || '.'
+      RETURN
+   END
+   COST = UCOST * PL
+   IF COST > STRIP(MONEY) THEN DO
+      PLANERROR = 'Need ' || COST || ' credits to upgrade ' || PN || ' productivity.'
+      RETURN
+   END
+   MONEY = STRIP(MONEY) - COST
+   SELECT
+      WHEN PI = '1' THEN PPROD_F = CURP + PL
+      WHEN PI = '2' THEN PPROD_E = CURP + PL
+      OTHERWISE PPROD_M = CURP + PL
+   END
+   CALL UPDATEUSER
+   CALL UPDATEPLANET
+   PLANERROR = 'Upgraded ' || PN || ' productivity by +' || PL || ' for ' || COST || ' credits!'
+   RETURN
+
+TAKE_ALL:
+   IF \CANACCESS() THEN RETURN
+   FREEH = STRIP(HOLDS) - (STRIP(FOOD) + STRIP(EQUIP) + STRIP(MATL))
+   IF FREEH <= 0 THEN DO
+      PLANERROR = 'Your cargo holds are already full!'
+      RETURN
+   END
+   /* Fill holds highest-value first: Equipment -> Material -> Food */
+   TE = MIN(FREEH, STRIP(PEQUIP))
+   FREEH = FREEH - TE ; PEQUIP = STRIP(PEQUIP) - TE ; EQUIP = STRIP(EQUIP) + TE
+   TM = MIN(FREEH, STRIP(PMATL))
+   FREEH = FREEH - TM ; PMATL = STRIP(PMATL) - TM ; MATL = STRIP(MATL) + TM
+   TF = MIN(FREEH, STRIP(PFOOD))
+   FREEH = FREEH - TF ; PFOOD = STRIP(PFOOD) - TF ; FOOD = STRIP(FOOD) + TF
+   TOT = TE + TM + TF
+   IF TOT = 0 THEN DO
+      PLANERROR = 'Planet has no commodities available to load.'
+      RETURN
+   END
+   CALL UPDATEUSER
+   CALL UPDATEPLANET
+   PLANERROR = 'Loaded ' || TOT || ' holds (Eqp:' || TE || ' Mat:' || TM || ' Food:' || TF || ').'
+   RETURN
+
+DESTROY_PLANET:
+   IF IS_SAFEZONE(CURSEC) | STRIP(POWNER) = 'FED' THEN DO
+      PLANERROR = 'Federation worlds cannot be destroyed!'
+      RETURN
+   END
+   IF STRIP(FIGHTERS) < 50 THEN DO
+      PLANERROR = 'Computer forecasts 30 fighter losses; need at least 50 fighters.'
+      RETURN
+   END
+   ADDRESS FSS
+   CALL FSSINIT
+   CALL FSSTITLE '*** DESTROY PLANET - ' || STRIP(PNAME) || ' ***', #PROT + #RED
+   CALL FSSTEXT 'WARNING: Obliterating this planet will cost 30 fighters and', 5, 3, , #PROT + #YELLOW
+   CALL FSSTEXT 'permanently erase the planet and all resources on its surface!', 6, 3, , #PROT + #YELLOW
+   CALL FSSTEXT 'Type YES to confirm planetary destruction:', 10, 3, , #PROT + #RED
+   CALL FSSFIELD 'ZCONF', 10, 47, 3, #YELLOW + #USCORE, ''
+   CALL FSSTEXT '<ENTER> Detonate   <PFK03> Abort', 22, 3, , #PROT + #PINK
+   CALL FSSCURSOR 'ZCONF'
+   DK = FSSREFRESH()
+   DC = STRIP(TRANSLATE(FSSFGET('ZCONF')))
+   CALL FSSCLOSE
+   IF DK <> #ENTER | DC <> 'YES' THEN RETURN
+
+   DNAME = STRIP(PNAME)
+   DPKEY = STRIP(PLAKEY)
+   OLD_OWN = STRIP(POWNER)
+   FIGHTERS = MAX(0, STRIP(FIGHTERS) - 30)
+   KPLANET = ''
+   CALL WRITESECTOR
+   CALL UPDATEUSER
+   ADDRESS TSO
+   "VSAMIO OPEN UNISET (UPDATE"
+   IF RC = 0 THEN DO
+      "VSAMIO DELETE UNISET (KEY " || DPKEY
+      "VSAMIO CLOSE UNISET"
+   END
+   ADDRESS FSS
+   CALL ADDNEWS STRIP(HANDLE) || ' destroyed planet ' || DNAME || ' in sector ' || STRIP(CURSEC) || '!'
+   CALL SEND_MAIL STRIP(UID), 'Imperial Trade Command: Do that again and we dispatch War Rocket Ajax!'
+   IF OLD_OWN <> '' & OLD_OWN <> '0' & OLD_OWN <> STRIP(UID) THEN
+      CALL SEND_MAIL OLD_OWN, STRIP(HANDLE) || ' destroyed your planet ' || DNAME || '!'
+   ERRMSG = 'Planet ' || DNAME || ' obliterated! Lost 30 fighters in the shockwave.'
+   PLEAVING = 1
    RETURN

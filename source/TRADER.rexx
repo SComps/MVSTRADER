@@ -49,6 +49,9 @@ OFFS = DCL('PFOOD', , 18, 'CHAR')
 OFFS = DCL('PEQUIP', , 18, 'CHAR')
 OFFS = DCL('PMATL', , 18, 'CHAR')
 OFFS = DCL('PMONEY', , 20, 'CHAR')
+OFFS = DCL('PPROD_F', , 3, 'CHAR')
+OFFS = DCL('PPROD_E', , 3, 'CHAR')
+OFFS = DCL('PPROD_M', , 3, 'CHAR')
 
 OFFS = DCL('$DEFINE', 'DEFENSE')
 OFFS = DCL('DEFKEY', 1, 20, 'CHAR')
@@ -85,6 +88,7 @@ OFFS = DCL('SUSPEND', , 1, 'CHAR')
 OFFS = DCL('CURSEC', , 8, 'CHAR')
 OFFS = DCL('AUTOPAY', , 1, 'CHAR')
 OFFS = DCL('WELC', , 1, 'CHAR')
+OFFS = DCL('ARMOR', , 6, 'CHAR')
 
 /* PLWORK is a scratch record for inspecting/updating another player */
 OFFS = DCL('$DEFINE', 'PLWORK')
@@ -110,6 +114,7 @@ OFFS = DCL('WSUSPEND', , 1, 'CHAR')
 OFFS = DCL('WCURSEC', , 8, 'CHAR')
 OFFS = DCL('WAUTOPAY', , 1, 'CHAR')
 OFFS = DCL('WWELC', , 1, 'CHAR')
+OFFS = DCL('WARMOR', , 6, 'CHAR')
 
 OFFS = DCL('$DEFINE', 'BANK')
 OFFS = DCL('BNKKEY', 1, 20, 'CHAR')
@@ -148,6 +153,7 @@ DO WHILE NEWUSER = 1
 END
 IF STRIP(WELC) <> 'N' THEN
    CALL WELCOME
+CALL CHECK_MAIL
 
 /* Main game loop */
 DO WHILE LEAVING = 0
@@ -169,7 +175,7 @@ EXIT 0
 WELCOME:
    ADDRESS FSS
    CALL FSSINIT
-   CALL FSSTITLE "MVS TRADER V1R0M0", #PROT + #WHITE + #REVERSE
+   CALL FSSTITLE "MVS TRADER V2R0M0", #PROT + #WHITE + #REVERSE
    CALL FSSTEXT "Written in BREXX/370 for MVS 3.8j", 2, 1, , #PROT + #TURQ
    CALL FSSTEXT " This game is completely open source.  You may use, copy and distribute", 4, 1, , #PROT + #TURQ
    CALL FSSTEXT " this code in whatever means you like provided your own modifications", 5, 1, , #PROT + #TURQ
@@ -328,6 +334,8 @@ STATUS:
    CALL FSSTEXT STRIP(NUKES), 13, 20, , #PROT + #YELLOW
    CALL FSSTEXT '          Boots:', 14, 1, , #PROT + #GREEN
    CALL FSSTEXT STRIP(BOOTS), 14, 20, , #PROT + #YELLOW
+   CALL FSSTEXT '          Armor:', 15, 1, , #PROT + #GREEN
+   CALL FSSTEXT STRIP(ARMOR), 15, 20, , #PROT + #YELLOW
    CALL FSSTEXT 'Trading lanes lead to the following sectors', 21, 1, , #PROT + #GREEN
    CALL FSSTEXT GETEXITS(), 22, 1, , #PROT + #YELLOW
    CALL FSSTEXT 'PF1:Hlp PF3:Qt PF4:Prt PF5:Pln PF6:Scn PF7:Aut PF8:Bnk PF9:Shp PF10:Mc PF11:Gal', 23, 1, , #PROT + #PINK
@@ -422,7 +430,7 @@ SHOWHELP:
    CALL FSSTEXT 'PF Keys:   PF1:Help  PF3:Quit  PF4:Port  PF5:Planet  PF6:Scanner', 5, 1, , #PROT + #WHITE
    CALL FSSTEXT '           PF7:Auto  PF8:Bank  PF9:Ship  PF10:Macro  PF11:Galaxy', 6, 1, , #PROT + #WHITE
    CALL FSSTEXT 'Commands:  P/PORT, L/LAND, B/BANK, SHIP, GALAXY, CLAIM, NEWS, SCORES', 8, 1, , #PROT + #TURQ
-   CALL FSSTEXT '           BMK (Bookmarks), PLANETS, TEAM, SCAN, SHIPNAME', 9, 1, , #PROT + #TURQ
+   CALL FSSTEXT '           BMK, PLANETS, TEAM, MAIL, INTEL <sec>, GAMBLE (Sol), SCAN', 9, 1, , #PROT + #TURQ
    CALL FSSTEXT 'Stacking:  Separate steps with ;  (empty ;; = ENTER, PF3-PF10 = PF keys)', 11, 1, , #PROT + #YELLOW
    CALL FSSTEXT '           Ex: 7;P;PF4;PF5;PF3;3;P;PF4;PF5;PF3', 12, 1, , #PROT + #WHITE
    CALL FSSTEXT 'Replay:    REPLAY <n> <reps> replays your last <n> moves/keys.', 14, 1, , #PROT + #YELLOW
@@ -430,7 +438,7 @@ SHOWHELP:
    CALL FSSTEXT '           Run saved macro: @<name> <reps>   (e.g. @LOOP1 5)', 16, 1, , #PROT + #WHITE
    CALL FSSTEXT 'Mini-map:  @=Planet  P=Port  $=Lottery  B=BlackHole  *=Owned  .=Empty', 18, 1, , #PROT + #GREEN
    CALL FSSTEXT 'Scanner:   Use line command S, M, or G on any row to move there.', 19, 1, , #PROT + #GREEN
-   CALL FSSTEXT 'Press any key to return', 23, 1, , #PROT + #PINK
+   CALL FSSTEXT '<PFK03> Return', 23, 1, , #PROT + #PINK
    RKEY = FSSREFRESH()
    LEAVING = 0
    CALL FSSCLOSE
@@ -661,6 +669,12 @@ CMD:
       WHEN COMM = 'BMK' | COMM = 'BOOKMARK' THEN CALL TRGALAXY 'BMK'
       WHEN COMM = 'PLANETS' THEN CALL TRGALAXY 'PLANETS'
       WHEN COMM = 'TEAM' | COMM = 'CORP' THEN CALL TRGALAXY 'TEAM'
+      WHEN COMM = 'MAIL' | COMM = 'COMMS' THEN CALL TRGALAXY 'MAIL'
+      WHEN COMM = 'INTEL' THEN CALL TRGALAXY 'INTEL ' || OPT
+      WHEN COMM = 'GAMBLE' | COMM = 'CASINO' THEN DO
+         IF STRIP(CURSEC) = 5 THEN CALL TRPORT 'GAMBLE'
+         ELSE ERRMSG = 'Harry Mudd only runs his casino at Sol Starport (Sector 5).'
+      END
       WHEN COMM = 'SHIPNAME' THEN CALL CHANGESHIPNAME
       WHEN COMM = 'CLAIM' THEN CALL MAKECLAIM
       WHEN COMM = 'SCAN' | COMM = 'S' THEN CALL SCANNER
@@ -896,6 +910,7 @@ WRITEUSER:
    CURSEC = PICKSECTOR()
    AUTOPAY = 'N'
    WELC = 'Y'
+   ARMOR = 50
    CURRENT = LEFT(SETRECORD('PLAYER'), 256)
 
    ADDRESS TSO
@@ -943,6 +958,7 @@ READUSER:
             CURSEC = PICKSECTOR()
             CALL UPDATEUSER
          END
+         IF STRIP(ARMOR) = '' | \DATATYPE(STRIP(ARMOR), 'W') THEN ARMOR = 0
          NEWUSER = 0
       END
    END
@@ -1219,25 +1235,86 @@ IS_SAFEZONE:
    RETURN (SZ_R <= 2 & SZ_C <= 11)
 
 SHIP_STATS:
-   /* Sets SH_CLASS, SH_MAXH, SH_MAXF, SH_AFEE for ship hull 0..4 */
+   /* Sets SH_CLASS, SH_MAXH, SH_MAXF, SH_AFEE, SH_MAXA for ship hull 0..4 */
    ARG HULLNO
    SELECT
       WHEN HULLNO = '1' THEN DO
-         SH_CLASS = 'Scout Courier' ; SH_MAXH = 300 ; SH_MAXF = 20000 ; SH_AFEE = 15
+         SH_CLASS = 'Scout Courier' ; SH_MAXH = 300 ; SH_MAXF = 20000 ; SH_AFEE = 15 ; SH_MAXA = 100
       END
       WHEN HULLNO = '2' THEN DO
-         SH_CLASS = 'Merchant Freighter' ; SH_MAXH = 1500 ; SH_MAXF = 25000 ; SH_AFEE = 40
+         SH_CLASS = 'Merchant Freighter' ; SH_MAXH = 1500 ; SH_MAXF = 25000 ; SH_AFEE = 40 ; SH_MAXA = 200
       END
       WHEN HULLNO = '3' THEN DO
-         SH_CLASS = 'Strike Corvette' ; SH_MAXH = 600 ; SH_MAXF = 75000 ; SH_AFEE = 35
+         SH_CLASS = 'Strike Corvette' ; SH_MAXH = 600 ; SH_MAXF = 75000 ; SH_AFEE = 35 ; SH_MAXA = 350
       END
       WHEN HULLNO = '4' THEN DO
-         SH_CLASS = 'Imperial Dreadnought' ; SH_MAXH = 1000 ; SH_MAXF = 250000 ; SH_AFEE = 75
+         SH_CLASS = 'Imperial Dreadnought' ; SH_MAXH = 1000 ; SH_MAXF = 250000 ; SH_AFEE = 75 ; SH_MAXA = 500
       END
       OTHERWISE DO
-         SH_CLASS = 'Starter Shuttle' ; SH_MAXH = 250 ; SH_MAXF = 15000 ; SH_AFEE = 50
+         SH_CLASS = 'Starter Shuttle' ; SH_MAXH = 250 ; SH_MAXF = 15000 ; SH_AFEE = 50 ; SH_MAXA = 50
       END
    END
+   RETURN
+
+SEND_MAIL:
+   PARSE ARG M_TO, M_TXT
+   M_TO = LEFT(STRIP(TRANSLATE(M_TO)), 8)
+   IF M_TO = '' | LEFT(M_TO, 3) = 'NPC' | M_TO = 'FED' | M_TO = 'CABAL' | M_TO = 'ROGUE' THEN RETURN
+   M_SEQ = TRANSLATE(TIME(), '', ':') || RIGHT(RANDOM(0, 99), 2, '0')
+   M_KEY = FIXKEY('MSG' || M_TO || '_' || M_SEQ)
+   M_REC = LEFT(M_KEY || LEFT(TIME(), 5) || ' ' || M_TXT, 256)
+   ADDRESS TSO
+   "VSAMIO OPEN UNISET (UPDATE"
+   IF RC = 0 THEN DO
+      "VSAMIO WRITE UNISET (KEY " || M_KEY || " VAR M_REC"
+      "VSAMIO CLOSE UNISET"
+   END
+   ADDRESS FSS
+   RETURN
+
+CHECK_MAIL:
+   MPREF = TRANSLATE('MSG' || LEFT(STRIP(UID), 8) || '_', '_', ' ')
+   DROP MKEYS. MTEXTS.
+   MKEYS.0 = 0
+   ADDRESS TSO
+   "VSAMIO OPEN UNISET (READ"
+   IF RC = 0 THEN DO
+      "VSAMIO LOCATE UNISET (KEY " || MPREF
+      IF RC = 0 THEN DO FOREVER
+         MREC = ''
+         "VSAMIO READ UNISET (NEXT VAR MREC"
+         IF RC <> 0 | LEFT(MREC, LENGTH(MPREF)) <> MPREF THEN LEAVE
+         MC = MKEYS.0 + 1
+         MKEYS.MC = LEFT(MREC, 20)
+         MTEXTS.MC = STRIP(SUBSTR(MREC, 21))
+         MKEYS.0 = MC
+         IF MC >= 16 THEN LEAVE
+      END
+      "VSAMIO CLOSE UNISET"
+   END
+   IF MKEYS.0 = 0 THEN DO ; ADDRESS FSS ; RETURN ; END
+
+   ADDRESS FSS
+   CALL FSSCLOSE
+   CALL FSSINIT
+   CALL FSSTITLE 'SUBSPACE MAILBOX - INCOMING TRANSMISSIONS (' || MKEYS.0 || ')', #PROT + #YELLOW
+   CALL FSSTEXT 'The following happened since your last session:', 3, 3, , #PROT + #TURQ
+   DO MI = 1 TO MKEYS.0
+      CALL FSSTEXT LEFT(MTEXTS.MI, 74), 4 + MI, 3, , #PROT + #WHITE
+   END
+   CALL FSSTEXT '<PFK03> Clear mailbox and continue', 23, 3, , #PROT + #PINK
+   CALL FSSREFRESH()
+   CALL FSSCLOSE
+
+   ADDRESS TSO
+   "VSAMIO OPEN UNISET (UPDATE"
+   IF RC = 0 THEN DO
+      DO MI = 1 TO MKEYS.0
+         "VSAMIO DELETE UNISET (KEY " || MKEYS.MI
+      END
+      "VSAMIO CLOSE UNISET"
+   END
+   ADDRESS FSS
    RETURN
 
 ADDNEWS:

@@ -17,11 +17,11 @@ SHIPSCREEN:
    CALL FSSTEXT 'Credits: ' || STRIP(MONEY), 3, 45, , #PROT + #YELLOW
    CALL FSSTEXT 'Holds: ' || STRIP(HOLDS) || '/' || SH_MAXH, 4, 3, , #PROT + #WHITE
    CALL FSSTEXT 'Fighters: ' || STRIP(FIGHTERS) || '/' || SH_MAXF, 4, 24, , #PROT + #WHITE
-   CALL FSSTEXT 'Autopilot Fee: ' || SH_AFEE || ' cr', 4, 52, , #PROT + #TURQ
-   CALL FSSTEXT 'Mines: ' || STRIP(MINES) || '   Genesis: ' || STRIP(GENDEV) || '   Nukes: ' || STRIP(NUKES) || '   Boots: ' || STRIP(BOOTS), 5, 3, , #PROT + #GREEN
+   CALL FSSTEXT 'Armor: ' || STRIP(ARMOR) || '/' || SH_MAXA, 4, 52, , #PROT + #TURQ
+   CALL FSSTEXT 'Mines: ' || STRIP(MINES) || '  Genesis: ' || STRIP(GENDEV) || '  Nukes: ' || STRIP(NUKES) || '  Boots: ' || STRIP(BOOTS) || '  AutoFee: ' || SH_AFEE, 5, 3, , #PROT + #GREEN
 
    CALL FSSTEXT '1. Upgrade Ship Hull (Scout / Freighter / Corvette / Dreadnought)', 8, 3, , #PROT + #WHITE
-   CALL FSSTEXT '2. Buy Fighters (5 cr) / Mines (250 cr)', 9, 3, , #PROT + #WHITE
+   CALL FSSTEXT '2. Buy Fighters (5 cr) / Mines (250 cr) / Armor (100 cr)', 9, 3, , #PROT + #WHITE
    CALL FSSTEXT '3. Buy Special Gear: Genesis (25k) / Nuke (15k) / Warp Boot (5k)', 10, 3, , #PROT + #WHITE
    CALL FSSTEXT '4. Launch Genesis Device (create a new planet in this sector)', 11, 3, , #PROT + #TURQ
    CALL FSSTEXT '5. Deploy Sector Defenses (station Fighters & Mines here)', 12, 3, , #PROT + #TURQ
@@ -98,33 +98,42 @@ BUY_COMBAT:
    CALL SHIP_STATS STRIP(SHIP)
    MAXF_BUY = MIN(MAX(0, SH_MAXF - STRIP(FIGHTERS)), TRUNC(STRIP(MONEY) / 5))
    MAXM_BUY = TRUNC(STRIP(MONEY) / 250)
+   MAXA_BUY = MIN(MAX(0, SH_MAXA - STRIP(ARMOR)), TRUNC(STRIP(MONEY) / 100))
    ADDRESS FSS
    CALL FSSINIT
-   CALL FSSTITLE 'ARMORY - FIGHTERS & MINES', #PROT
-   CALL FSSTEXT 'Credits: ' || STRIP(MONEY) || '   Fighters: ' || STRIP(FIGHTERS) || '/' || SH_MAXF || '   Mines: ' || STRIP(MINES), 4, 3, , #PROT + #YELLOW
+   CALL FSSTITLE 'ARMORY - FIGHTERS, MINES & SHIP ARMOR', #PROT
+   CALL FSSTEXT 'Credits: ' || STRIP(MONEY) || '  Fighters: ' || STRIP(FIGHTERS) || '/' || SH_MAXF || '  Armor: ' || STRIP(ARMOR) || '/' || SH_MAXA, 4, 3, , #PROT + #YELLOW
    CALL FSSTEXT 'Buy Fighters (5 cr each, max ' || MAXF_BUY || '):', 7, 3, , #PROT + #GREEN
    CALL FSSFIELD 'ZBF', 7, 48, 8, #YELLOW + #USCORE, '0 '
    CALL FSSTEXT 'Buy Mines (250 cr each, max ' || MAXM_BUY || '):', 9, 3, , #PROT + #GREEN
    CALL FSSFIELD 'ZBM', 9, 48, 8, #YELLOW + #USCORE, '0 '
+   CALL FSSTEXT 'Buy Armor (100 cr each, max ' || MAXA_BUY || '):', 11, 3, , #PROT + #GREEN
+   CALL FSSFIELD 'ZBA', 11, 48, 6, #YELLOW + #USCORE, '0 '
    CALL FSSTEXT '<ENTER> Purchase   <PFK03> Cancel', 22, 3, , #PROT + #PINK
    CALL FSSCURSOR 'ZBF'
    CK = FSSREFRESH()
    BF = STRIP(FSSFGET('ZBF'))
    BM = STRIP(FSSFGET('ZBM'))
+   BA = STRIP(FSSFGET('ZBA'))
    CALL FSSCLOSE
    IF CK <> #ENTER THEN RETURN
    IF BF = '' THEN BF = 0
    IF BM = '' THEN BM = 0
-   IF \DATATYPE(BF, 'W') | BF < 0 | \DATATYPE(BM, 'W') | BM < 0 THEN DO
+   IF BA = '' THEN BA = 0
+   IF \DATATYPE(BF, 'W') | BF < 0 | \DATATYPE(BM, 'W') | BM < 0 | \DATATYPE(BA, 'W') | BA < 0 THEN DO
       SHMSG = 'Quantities must be whole numbers >= 0.'
       RETURN
    END
-   IF BF = 0 & BM = 0 THEN RETURN
+   IF BF = 0 & BM = 0 & BA = 0 THEN RETURN
    IF STRIP(FIGHTERS) + BF > SH_MAXF THEN DO
       SHMSG = 'Exceeds hull fighter capacity (' || SH_MAXF || ').'
       RETURN
    END
-   COST = (BF * 5) + (BM * 250)
+   IF STRIP(ARMOR) + BA > SH_MAXA THEN DO
+      SHMSG = 'Exceeds hull armor capacity (' || SH_MAXA || ').'
+      RETURN
+   END
+   COST = (BF * 5) + (BM * 250) + (BA * 100)
    IF COST > STRIP(MONEY) THEN DO
       SHMSG = 'Total cost (' || COST || ' cr) exceeds your credits.'
       RETURN
@@ -132,8 +141,9 @@ BUY_COMBAT:
    MONEY = STRIP(MONEY) - COST
    FIGHTERS = STRIP(FIGHTERS) + BF
    MINES = STRIP(MINES) + BM
+   ARMOR = STRIP(ARMOR) + BA
    CALL UPDATEUSER
-   SHMSG = 'Purchased ' || BF || ' fighters and ' || BM || ' mines for ' || COST || ' cr.'
+   SHMSG = 'Bought ' || BF || ' ftrs, ' || BM || ' mines, ' || BA || ' armor for ' || COST || ' cr.'
    RETURN
 
 BUY_SPECIAL:
@@ -218,6 +228,9 @@ USE_GENESIS:
    PEQUIP = 50000
    PMATL  = 50000
    PMONEY = 0
+   PPROD_F = 1
+   PPROD_E = 1
+   PPROD_M = 1
    CALL UPDATEPLANET
 
    KPLANET = PKEY
@@ -229,6 +242,23 @@ USE_GENESIS:
    RETURN
 
 DEPLOY_DEF:
+   IF STRIP(SECTID) = 5 THEN DO
+      /* Classic Sol / Mr. Kent Easter Egg */
+      ADDRESS FSS
+      CALL FSSINIT
+      CALL FSSTITLE 'SOL ORBITAL DEFENSE INTERCEPT', #PROT + #RED
+      CALL FSSTEXT 'As your weapons bay opens above Earth, a red-and-blue blur', 5, 3, , #PROT + #YELLOW
+      CALL FSSTEXT 'streaks up from Metropolis at extreme warp velocity!', 6, 3, , #PROT + #YELLOW
+      CALL FSSTEXT 'A caped visitor gently welds your torpedo bay shut with heat', 8, 3, , #PROT + #TURQ
+      CALL FSSTEXT 'vision and nudges your ship back into peaceful Sol orbit:', 9, 3, , #PROT + #TURQ
+      CALL FSSTEXT '"Please keep the hardware out of Sector 5, friend."', 11, 8, , #PROT + #WHITE
+      CALL FSSTEXT 'Science Officer identifies the visitor as a Mr. Kent of Earth.', 14, 3, , #PROT + #GREEN
+      CALL FSSTEXT '<PFK03> Return', 22, 3, , #PROT + #PINK
+      CALL FSSREFRESH()
+      CALL FSSCLOSE
+      SHMSG = 'Mr. Kent politely declined your weapons deployment in Sol.'
+      RETURN
+   END
    IF IS_SAFEZONE(SECTID) THEN DO
       SHMSG = 'Weapons deployment is prohibited in Federation Safe Zone (Sol)!'
       RETURN
