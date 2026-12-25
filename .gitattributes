@@ -1,0 +1,16 @@
+# Normalize text files to LF in the repository
+* text=auto eol=lf
+
+# MVS source & JCL text files
+*.rexx  text eol=lf
+*.jcl   text eol=lf
+*.clist text eol=lf
+*.panel text eol=lf
+*.py    text eol=lf
+*.md    text eol=lf
+
+# Binary mainframe artifacts (if ever added)
+*.xmit   binary
+*.XMIT   binary
+*.ebcdic binary
+*.zip    binary
