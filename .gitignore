@@ -1,0 +1,6 @@
+# Generated release artifacts (attached to GitHub Releases)
+Release/
+*.xmit
+*.XMIT
+*.ebcdic
+*.zip

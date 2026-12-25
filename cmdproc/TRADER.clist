@@ -1,0 +1,28 @@
+/* REXX */
+/* TSO COMMAND WRAPPER FOR MVS TRADER (SYS2.CMDPROC(TRADER)) */
+ARG PARM
+PARM = STRIP(TRANSLATE(PARM))
+
+IF PARM = '?' | PARM = 'HELP' | PARM = '-H' THEN DO
+   SAY 'Usage: TRADER <userid | USER(userid)>'
+   SAY '  TRADER              - Play as your current TSO userid'
+   SAY '  TRADER SCOTT        - Play as userid SCOTT'
+   SAY '  TRADER USER(SCOTT)  - Play as userid SCOTT'
+   EXIT 0
+END
+
+IF LEFT(PARM, 5) = 'USER(' & RIGHT(PARM, 1) = ')' THEN
+   PARM = STRIP(SUBSTR(PARM, 6, LENGTH(PARM) - 6))
+
+IF WORDS(PARM) > 1 | LENGTH(PARM) > 8 | POS('(', PARM) > 0 |,
+   POS(')', PARM) > 0 THEN DO
+   SAY 'Invalid parameter: ' || PARM
+   SAY 'Usage: TRADER <userid | USER(userid)>'
+   EXIT 8
+END
+
+IF PARM = '' THEN
+   PARM = STRIP(SYSVAR('SYSUID'))
+
+ADDRESS TSO "RX 'TRADER.SOURCE(TRADER)' " || PARM
+EXIT RC

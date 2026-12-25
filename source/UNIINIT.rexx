@@ -1,0 +1,300 @@
+/* REXX */
+/* LICENSE? WHAT LICENSE? THIS IS FOR FUN. */
+/* INITIALIZE UNIVERSE DATASET (TRADER.UNIVERSE) */
+/* DO NOT RUN THIS ON A RUNNING GAME UNLESS YOU WANT TO RESTART IT */
+
+UNIDSN = "'TRADER.UNIVERSE'"
+MAXROWS = 350
+MAXCOLS = 350
+PLANETS_PLACED = 0
+PORTS_PLACED = 0
+BLACKHOLES = 0
+LOTTERIES = 0
+
+/* Seed PRNG once instead of re-seeding inside tight loops */
+CALL RANDOM 0, 1000, RIGHT(TIME('LONG'), 6)
+
+/* Universe Record Structures */
+OFFS = DCL('$DEFINE', 'SECTOR')
+OFFS = DCL('SECKEY', 1, 20, 'CHAR')
+OFFS = DCL('SECTID', , 8, 'CHAR')
+OFFS = DCL('ROW', , 4, 'CHAR')
+OFFS = DCL('COL', , 4, 'CHAR')
+OFFS = DCL('KPLANET', , 20, 'CHAR')
+OFFS = DCL('SYSNAME', , 30, 'CHAR')
+OFFS = DCL('KPORT', , 20, 'CHAR')
+OFFS = DCL('OWNER', , 6, 'CHAR')
+OFFS = DCL('BLACKHOLE', , 1, 'CHAR')
+OFFS = DCL('LOTTERY', , 1, 'CHAR')
+SAY 'SECTOR RECORD IS ' || (OFFS - 1) || ' BYTES'
+
+OFFS = DCL('$DEFINE', 'PORT')
+OFFS = DCL('PORKEY', 1, 20, 'CHAR')
+OFFS = DCL('TPORT', , 6, 'CHAR')
+OFFS = DCL('TNAME', , 30, 'CHAR')
+OFFS = DCL('TROW', , 4, 'CHAR')
+OFFS = DCL('TCOL', , 4, 'CHAR')
+OFFS = DCL('TOWNER', , 8, 'CHAR')
+OFFS = DCL('TFOOD', , 18, 'CHAR')
+OFFS = DCL('TFPRICE', , 18, 'CHAR')
+OFFS = DCL('TEQUIP', , 18, 'CHAR')
+OFFS = DCL('TEPRICE', , 18, 'CHAR')
+OFFS = DCL('TMATL', , 18, 'CHAR')
+OFFS = DCL('TMPRICE', , 18, 'CHAR')
+OFFS = DCL('TBANK', , 18, 'CHAR')
+SAY 'PORT RECORD IS ' || (OFFS - 1) || ' BYTES'
+
+OFFS = DCL('$DEFINE', 'PLANET')
+OFFS = DCL('PLAKEY', 1, 20, 'CHAR')
+OFFS = DCL('PLANET', , 5, 'CHAR')
+OFFS = DCL('PNAME', , 30, 'CHAR')
+OFFS = DCL('PSECT', , 8, 'CHAR')
+OFFS = DCL('PROW', , 4, 'CHAR')
+OFFS = DCL('PCOL', , 4, 'CHAR')
+OFFS = DCL('POWNER', , 8, 'CHAR')
+OFFS = DCL('PGENDEV', , 3, 'CHAR')
+OFFS = DCL('PFIGHTERS', , 18, 'CHAR')
+OFFS = DCL('PMINES', , 18, 'CHAR')
+OFFS = DCL('PPOSTURE', , 1, 'CHAR')
+OFFS = DCL('PFOOD', , 18, 'CHAR')
+OFFS = DCL('PEQUIP', , 18, 'CHAR')
+OFFS = DCL('PMATL', , 18, 'CHAR')
+OFFS = DCL('PMONEY', , 20, 'CHAR')
+SAY 'PLANET RECORD IS ' || (OFFS - 1) || ' BYTES'
+
+SAY ' '
+SAY 'Do you really, really want to initiate the'
+SAY 'BIGBANG sequence? (y/N)'
+PULL INITGO
+IF LEFT(STRIP(INITGO), 1) <> 'Y' THEN DO
+   SAY 'Phew! That could have been bad.'
+   EXIT 0
+END
+
+/* Submit IDCAMS job to recreate TRADER.UNIVERSE */
+ADDRESS TSO
+CALL OUTTRAP 'TRAP.'
+RC = SUBMIT("'TRADER.JCLLIB(UNIVCR)'")
+CALL OUTTRAP 'OFF'
+IF RC > 8 THEN DO
+   SAY '**whurrr-fizzle-snap-fart**'
+   SAY 'THE JOB TO CREATE THE UNIVERSE VSAM DATASET'
+   SAY 'FAILED WITH A RETURN CODE OF ' || RC || '.'
+   SAY 'Check your job output to see what went wrong.'
+   EXIT 8
+END
+
+SAY 'Beginning the BIGBANG sequence. This may take a while.'
+SAY 'Waiting for UNIVCR job to create TRADER.UNIVERSE...'
+SAY ''
+SAY 'PRESS ENTER TO BEGIN'
+PULL ENT
+
+ADDRESS TSO "CLEARS"
+CALL TIME 'R'
+SAY 'Start time: ' || TIME()
+LINES_OUT = 2
+
+IF OPENDSN() <> 0 THEN DO
+   SAY 'UNABLE TO ALLOCATE OR OPEN ' || UNIDSN
+   SAY 'Make sure the UNIVCR job completed with CC=0.'
+   EXIT 8
+END
+
+MYSECTOR = 0
+DO TR = 1 TO MAXROWS
+   PTR = 0
+   DO TC = 1 TO MAXCOLS
+      PLAKEY = ''
+      PORKEY = ''
+      KPLANET = ''
+      KPORT = ''
+      MYSECTOR = MYSECTOR + 1
+      SECTID = MYSECTOR
+      ROW = TR
+      COL = TC
+      SYSNAME = 'Unnamed System'
+      OWNER = ''
+      BLACKHOLE = ''
+      LOTTERY = ''
+      SECKEY = FIXKEY('SEC' || STRIP(SECTID))
+
+      CALL PUTPLANET
+      CALL PUTPORT
+
+      IF TR <= 2 & TC <= 11 THEN DO
+         BLACKHOLE = ''
+         IF MYSECTOR = 5 THEN DO
+            SYSNAME = 'Sol'
+            OWNER = 'FED'
+         END
+         ELSE IF MYSECTOR <= 10 THEN DO
+            SYSNAME = 'Sol Federation Space'
+            OWNER = 'FED'
+         END
+      END
+      ELSE DO
+         IF RANDOM(0, 5000) > 4990 THEN DO
+            BLACKHOLE = '1'
+            BLACKHOLES = BLACKHOLES + 1
+         END
+      END
+      IF RANDOM(0, 5000) = 4192 THEN DO
+         LOTTERY = '1'
+         LOTTERIES = LOTTERIES + 1
+      END
+      IF MYSECTOR = 5 THEN CALL PUT_EARTH
+
+      THISREC = LEFT(SETRECORD('SECTOR'), 256)
+      CALL PUTSECTOR
+   END
+   IF TR // 10 = 0 | TR = MAXROWS THEN DO
+      IF LINES_OUT >= 20 THEN DO
+         ADDRESS TSO "CLEARS"
+         LINES_OUT = 0
+      END
+      PCT = FORMAT((TR / MAXROWS) * 100, 3, 0)
+      SAY 'Row ' || RIGHT(TR, 3) || '/' || MAXROWS || ' (' || PCT || '%)' ,
+          'Sectors:' || MYSECTOR 'Ports:' || PORTS_PLACED ,
+          'Planets:' || PLANETS_PLACED 'BH:' || BLACKHOLES ,
+          'Lot:' || LOTTERIES
+      LINES_OUT = LINES_OUT + 1
+   END
+END
+
+CALL CLOSEDSN
+SAY 'END TIME: ' || TIME() || '  Elapsed: ' || FORMAT(TIME('E'), , 2) || 's'
+SAY 'Totals - Sectors:' || MYSECTOR 'Ports:' || PORTS_PLACED ,
+    'Planets:' || PLANETS_PLACED 'Black Holes:' || BLACKHOLES ,
+    'Lotteries:' || LOTTERIES
+EXIT 0
+
+PUTPORT:
+   PORKEY = ''
+   IF RANDOM(1, 80) <= 60 THEN RETURN 0
+
+   CALL SPLITRECORD 'PORT', ''
+   PORTS_PLACED = PORTS_PLACED + 1
+   TPORT = SECTID
+   TROW = TR
+   TCOL = TC
+   TNAME = 'Port ' || PORTS_PLACED
+   TOWNER = 0
+   TFOOD = RANDOM(0, 500000)
+   TFPRICE = RANDOM(10, 5000)
+   TEQUIP = RANDOM(0, 500000)
+   TEPRICE = RANDOM(10, 5000)
+   TMATL = RANDOM(0, 500000)
+   TMPRICE = RANDOM(10, 5000)
+   TBANK = 0
+   PORKEY = FIXKEY('POR' || TPORT)
+   PORTREC = LEFT(SETRECORD('PORT'), 256)
+
+   ADDRESS TSO
+   "VSAMIO INSERT UNISET (KEY " || PORKEY || " VAR PORTREC"
+   IF RC <> 0 THEN DO
+      SAY 'CANNOT WRITE PORT RECORD ' || PORKEY || ' RC=' || RC || ', RCX=' || RCX
+      CALL CLOSEDSN
+      EXIT 8
+   END
+   KPORT = PORKEY
+   RETURN TPORT
+
+PUTPLANET:
+   PLAKEY = ''
+   IF PTR > 17 THEN RETURN 0
+   IF RANDOM(1, 160) <= 120 THEN RETURN 0
+
+   CALL SPLITRECORD 'PLANET', ''
+   PLANETS_PLACED = PLANETS_PLACED + 1
+   PLANET = PLANETS_PLACED
+   IF TR <= 2 & TC <= 11 THEN DO
+      SOLNAMES = 'Mercury Venus Mars Jupiter Saturn Uranus Neptune Pluto Titan Europa Ganymede Callisto'
+      PNAME = WORD(SOLNAMES, ((PLANETS_PLACED - 1) // 12) + 1)
+      POWNER = 'FED'
+      PFIGHTERS = 0
+   END
+   ELSE DO
+      PNAME = 'Planet ' || PLANETS_PLACED
+      POWNER = 0
+      PFIGHTERS = RANDOM(0, 25000)
+   END
+   PSECT = SECTID
+   PROW = TR
+   PCOL = TC
+   PGENDEV = 0
+   PMINES = 0
+   PPOSTURE = 0
+   PFOOD = RANDOM(0, 1000000)
+   PEQUIP = RANDOM(0, 1000000)
+   PMATL = RANDOM(0, 1000000)
+   PMONEY = RANDOM(0, 500000)
+   PLAKEY = FIXKEY('PLA' || PSECT)
+   KPLANET = PLAKEY
+   PLANREC = LEFT(SETRECORD('PLANET'), 256)
+
+   ADDRESS TSO
+   "VSAMIO INSERT UNISET (KEY " || PLAKEY || " VAR PLANREC"
+   IF RC <> 0 THEN DO
+      SAY 'ERROR WRITING PLANET ' || PLAKEY || ' RC=' || RC || ', RCX=' || RCX
+      CALL CLOSEDSN
+      EXIT 8
+   END
+   PTR = PTR + 1
+   RETURN PLANETS_PLACED
+
+PUT_EARTH:
+   /* Place permanent Earth & Sol Starport in Sector 5 (Sol) */
+   CALL SPLITRECORD 'PLANET', ''
+   PLAKEY = FIXKEY('PLA5') ; PLANET = 1 ; PNAME = 'Earth'
+   PSECT = 5 ; PROW = 1 ; PCOL = 5 ; POWNER = 'FED'
+   PGENDEV = 0 ; PFIGHTERS = 0 ; PMINES = 0 ; PPOSTURE = '0'
+   PFOOD = 500000 ; PEQUIP = 500000 ; PMATL = 500000 ; PMONEY = 0
+   PLANREC = LEFT(SETRECORD('PLANET'), 256)
+   ADDRESS TSO
+   "VSAMIO READ UNISET (KEY " || PLAKEY || " UPDATE VAR DUMMY"
+   "VSAMIO WRITE UNISET (KEY " || PLAKEY || " VAR PLANREC"
+   KPLANET = PLAKEY
+
+   CALL SPLITRECORD 'PORT', ''
+   PORKEY = FIXKEY('POR5') ; TPORT = 5 ; TNAME = 'Sol Starport'
+   TROW = 1 ; TCOL = 5 ; TOWNER = 'FED'
+   TFOOD = 300000 ; TFPRICE = 250 ; TEQUIP = 200000 ; TEPRICE = 500
+   TMATL = 200000 ; TMPRICE = 400 ; TBANK = 0
+   PORTREC = LEFT(SETRECORD('PORT'), 256)
+   "VSAMIO READ UNISET (KEY " || PORKEY || " UPDATE VAR DUMMY"
+   "VSAMIO WRITE UNISET (KEY " || PORKEY || " VAR PORTREC"
+   KPORT = PORKEY
+   RETURN
+
+PUTSECTOR:
+   ADDRESS TSO
+   "VSAMIO INSERT UNISET (KEY " || SECKEY || " VAR THISREC"
+   IF RC <> 0 THEN DO
+      SAY 'ERROR WRITING SECTOR ' || SECKEY || ' RC=' || RC || ', RCX=' || RCX
+      CALL CLOSEDSN
+      EXIT 8
+   END
+   RETURN
+
+FIXKEY:
+   ARG INKEY
+   INKEY = SUBSTR(INKEY, 1, 20, '_')
+   RETURN TRANSLATE(INKEY, '_', ' ')
+
+OPENDSN:
+   ADDRESS TSO
+   "ALLOC FILE(UNISET) DSN(" || UNIDSN || ") SHR"
+   IF RC <> 0 THEN RETURN RC
+   "VSAMIO OPEN UNISET (UPDATE"
+   IF RC <> 0 THEN DO
+      "FREE FILE(UNISET)"
+      RETURN RC
+   END
+   RETURN 0
+
+CLOSEDSN:
+   ADDRESS TSO
+   "VSAMIO CLOSE UNISET"
+   "FREE FILE(UNISET)"
+   RETURN
