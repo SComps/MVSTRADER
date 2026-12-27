@@ -77,7 +77,7 @@ DO WHILE LEAVING = 0
   END
   CALL LOAD_SECTOR_AND_MAP CURSEC
   IF \IS_SAFE(CURSEC) THEN DO
-    IF HAS_HDEF = 1 | OTHER_SHIPS(CURSEC) > 0 THEN DO
+    IF HAS_HDEF = 1 | SHP9.CURSEC = 1 THEN DO
       CALL TRCOMBAT UID, CURSEC
       IF LOAD_PLAYER() <> 0 THEN LEAVE
       CALL LOAD_SECTOR_AND_MAP CURSEC
@@ -241,6 +241,21 @@ LOAD_SECTOR_AND_MAP:
       IF IN9 = '' THEN IN9 = SID9 ; ELSE IN9 = IN9','SID9
     END
   END
+  /* Check adjacent sectors for ships/NPCs to show '!' on 3x3 minimap */
+  DROP SHP9.
+  SHP9. = 0
+  SQL = "SELECT DISTINCT CUR_SEC FROM TRADER.PLAYERS" ,
+    "WHERE CUR_SEC IN ("IN9") AND USERID<>'"UID"' AND FIGHTERS>0"
+  ADDRESS DSNREXX "EXECSQL PREPARE S1 FROM :SQL"
+  ADDRESS DSNREXX "EXECSQL DECLARE C1 CURSOR FOR S1"
+  ADDRESS DSNREXX "EXECSQL OPEN C1"
+  DO FOREVER
+    ADDRESS DSNREXX "EXECSQL FETCH C1 INTO :SHS"
+    IF RC <> 0 | SQLCODE <> 0 THEN LEAVE
+    SHP9.SHS = 1
+  END
+  ADDRESS DSNREXX "EXECSQL CLOSE C1"
+
   FOUND_CUR = 0
   SQL = "SELECT S.SECT_ID,S.ROW_NUM,S.COL_NUM,S.SYS_NAME,S.OWNER_UID," ,
     "S.BLACKHOLE,S.LOTTERY,COALESCE(P.PORT_NAME,'')," ,
@@ -265,6 +280,7 @@ LOAD_SECTOR_AND_MAP:
     SYM = ''
     IF MLN <> '' THEN SYM = SYM || '@'
     IF MPN <> '' THEN SYM = SYM || 'P'
+    IF SHP9.MSID = 1 THEN SYM = SYM || '!'
     IF ML = '1' THEN SYM = SYM || '$'
     IF MB = '1' THEN SYM = SYM || 'B'
     IF MO = UID THEN SYM = SYM || '*'
@@ -387,9 +403,12 @@ SHOW_STATUS:
   SECINFO = CURSEC '('ROW','COL')'
   IF IS_SAFE(CURSEC) THEN SYSINFO = LEFT(SYSNAME '(SAFE)', 30)
   ELSE SYSINFO = LEFT(SYSNAME, 30)
+  FREEH = MAX(0, HOLDS - (FOOD + EQUIP + MATL))
+  IF FREEH = 0 THEN HOLDSTR = HOLDS '(FULL)'
+  ELSE HOLDSTR = HOLDS '(Free:' FREEH')'
   EXITS = GET_EXITS()
   SHTITLE = SHNAME
-  MLEGEND = '@:Plnt P:Port $:Lot B:BH *:Own'
+  MLEGEND = '@:Plnt P:Port !:Ship $:Lot B:BH *:Own'
 
   PANEL = 'TRSTAT'
   IF DATATYPE(ZSCRMAXD, 'W') & ZSCRMAXD >= 38 THEN DO
@@ -460,6 +479,14 @@ SHOW_STATUS:
       IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
       ELSE DO ; CALL TRPORT UID, CURSEC ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; END
     END
+    WHEN COMM = 'QS' THEN DO
+      IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
+      ELSE DO ; CALL TRPORT UID, CURSEC, 'QS' ; DIRTY_PLY = 1 ; END
+    END
+    WHEN COMM = 'QB' THEN DO
+      IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
+      ELSE DO ; CALL TRPORT UID, CURSEC, 'QB' ; DIRTY_PLY = 1 ; END
+    END
     WHEN COMM = 'L' | COMM = 'LAND' THEN DO
       IF HAS_PLAN = 0 THEN CALL SETMSG 'There is no planet in this sector.'
       ELSE DO ; CALL TRPLANET UID, CURSEC ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; END
@@ -475,6 +502,9 @@ SHOW_STATUS:
     WHEN COMM = 'GAL' | COMM = 'GALAXY' THEN DO
       CALL TRGALAXY '' ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1
     END
+    WHEN COMM = 'FIND' | COMM = 'ROUTES' THEN CALL TRGALAXY 'FIND' OPT
+    WHEN COMM = 'RADAR' | COMM = 'HUNT' THEN CALL TRGALAXY 'RADAR'
+    WHEN COMM = 'WHO' THEN CALL TRGALAXY 'WHO'
     WHEN COMM = 'NEWS' THEN DO ; CALL TRGALAXY 'NEWS' ; MOD4_DIRTY = 1 ; END
     WHEN COMM = 'SCORES' | COMM = 'TOP' THEN CALL TRGALAXY 'SCORES'
     WHEN COMM = 'BMK' THEN DO ; CALL TRGALAXY 'BMK' ; MOD4_DIRTY = 1 ; END
@@ -599,17 +629,19 @@ DO_AUTOPILOT:
   END
   DR = TRUNC((DSEC - 1) / MAXCOLS) + 1
   DC = ((DSEC - 1) // MAXCOLS) + 1
-  /* Fly all the way to destination in 100-hop Db2 IN-list batches! */
-  TOTAL_HOPS = 0 ; CR = ROW ; CC = COL ; STOPPED = 0
-  DO WHILE (CR <> DR | CC <> DC) & STOPPED = 0
-    HOPS = 0 ; INLIST = ''
-    DROP PATH. HAZ.
+  /* Fly all the way to destination in 100-hop Db2 IN-list batches,  */
+  /* automatically sidestepping Black Holes along the way!           */
+  TOTAL_HOPS = 0 ; DODGES = 0 ; CR = ROW ; CC = COL ; STOPPED = 0
+  DO WHILE (CR <> DR | CC <> DC) & STOPPED = 0 & TOTAL_HOPS < 600
+    HOPS = 0 ; INLIST = '' ; PR = CR ; PC = CC
+    DROP PATH. PROW. PCOL. HAZ.
     HAZ. = ''
-    DO WHILE (CR <> DR | CC <> DC) & HOPS < 100
-      IF CR < DR THEN CR = CR + 1 ; ELSE IF CR > DR THEN CR = CR - 1
-      IF CC < DC THEN CC = CC + 1 ; ELSE IF CC > DC THEN CC = CC - 1
-      NSEC = ((CR - 1) * MAXCOLS) + CC
-      HOPS = HOPS + 1 ; PATH.HOPS = NSEC
+    DO WHILE (PR <> DR | PC <> DC) & HOPS < 100
+      IF PR < DR THEN PR = PR + 1 ; ELSE IF PR > DR THEN PR = PR - 1
+      IF PC < DC THEN PC = PC + 1 ; ELSE IF PC > DC THEN PC = PC - 1
+      NSEC = ((PR - 1) * MAXCOLS) + PC
+      HOPS = HOPS + 1
+      PATH.HOPS = NSEC ; PROW.HOPS = PR ; PCOL.HOPS = PC
       IF INLIST = '' THEN INLIST = NSEC ; ELSE INLIST = INLIST','NSEC
     END
     IF HOPS = 0 THEN LEAVE
@@ -631,25 +663,46 @@ DO_AUTOPILOT:
     END
     ADDRESS DSNREXX "EXECSQL CLOSE C2"
 
+    BH_HIT = 0
     DO HI = 1 TO HOPS
-      NSEC = PATH.HI
+      NSEC = PATH.HI ; NR = PROW.HI ; NC = PCOL.HI
       IF HAZ.NSEC = 'BH' THEN DO
-        CALL SETMSG 'Autopilot stopped: Black Hole ahead at sec' NSEC'!'
-        STOPPED = 1 ; LEAVE
+        /* Auto-sidestep around Black Hole */
+        IF NR = CR THEN DO
+          IF CR < MAXROWS THEN ALT_R = CR + 1 ; ELSE ALT_R = CR - 1
+          ALT_C = NC
+        END
+        ELSE IF NC = CC THEN DO
+          ALT_R = NR
+          IF CC < MAXCOLS THEN ALT_C = CC + 1 ; ELSE ALT_C = CC - 1
+        END
+        ELSE DO
+          ALT_R = NR ; ALT_C = CC
+        END
+        CURSEC = ((ALT_R - 1) * MAXCOLS) + ALT_C
+        CR = ALT_R ; CC = ALT_C
+        TOTAL_HOPS = TOTAL_HOPS + 1 ; DODGES = DODGES + 1
+        BH_HIT = 1 ; LEAVE
       END
       IF HAZ.NSEC = 'DEF' THEN DO
         CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' NSEC'!'
         STOPPED = 1 ; LEAVE
       END
-      CURSEC = NSEC ; TOTAL_HOPS = TOTAL_HOPS + 1
+      CURSEC = NSEC ; CR = NR ; CC = NC
+      TOTAL_HOPS = TOTAL_HOPS + 1
     END
+    IF BH_HIT = 1 THEN ITERATE
   END
   IF TOTAL_HOPS = 0 & STOPPED = 0 THEN RETURN
   SQL = "UPDATE TRADER.PLAYERS SET CUR_SEC="CURSEC" WHERE USERID='"UID"'"
   ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
   ADDRESS DSNREXX "EXECSQL COMMIT"
-  IF STOPPED = 0 & CURSEC = DSEC THEN
-    CALL SETMSG 'Autopilot arrived at Sector' DSEC '('TOTAL_HOPS' hops).'
+  IF STOPPED = 0 & CURSEC = DSEC THEN DO
+    IF DODGES > 0 THEN
+      CALL SETMSG 'Autopilot arrived at Sec' DSEC '('TOTAL_HOPS ,
+        'hops, dodged' DODGES 'Black Hole(s)).'
+    ELSE CALL SETMSG 'Autopilot arrived at Sector' DSEC '('TOTAL_HOPS' hops).'
+  END
   RETURN
 
 DO_CLAIM:

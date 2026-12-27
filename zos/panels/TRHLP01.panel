@@ -6,25 +6,25 @@
 )BODY WIDTH(80) CMD()
 %---------------------- MVS TRADER (z/OS 3.1) - HELP --------------------------
 +
-@ Movement:   1-9 (numpad) or M <sec>   |   A <sec|r c|bmk> Autopilot
+@ Movement:   1-9 (numpad) or M <sec>  |  A <sec|r c|bmk> Autopilot (BH dodge)
 +
-% Commands:   P / PORT   - Dock at Port (Quick-Sell, Quick-Buy, Haggle, Casino)
-%             L / LAND   - Land on Planet (Transfer, Prod, Take All, Invade)
-%             S / SCAN   - Long-Range Scanner (TBDISPL: S/M/G to move)
-%             A <dest>   - Hop-by-hop Autopilot (sector, row col, or bookmark)
-%             B / BANK   - Galactic Central Bank (Savings +2%, Loans +8%)
+% Trading:    P / PORT   - Dock at Port (3-Round Haggle, Casino at Sol)
+%             QS / QB    - Instant Quick-Sell / Quick-Buy from Ship Status
+%             FIND       - Nearby Ports/Planets (FIND FOOD|EQUIP|MATL|PLANET)
+% Planets:    L / LAND   - Land on Planet (Transfer, Prod, Take All, Invade)
+% Combat:     RADAR      - Nearby NPC Patrols & Ship Contacts (A to intercept)
+%             S / SCAN   - 3x3 Long-Range Scanner (TBDISPL: S/M/G to move)
+% Services:   B / BANK   - Galactic Bank (Savings 2pct, Loans 8pct/tick)
 %             SHIP       - Shipyard, Armor, Fighters, Mines, Genesis, Defenses
+%             WHO        - Galactic Captains Roster (teams & regions)
 %             GAL / NEWS / SCORES / BMK / PLANETS / TEAM / MAIL / INTEL <sec>
 %             GAMBLE     - Harry Mudd's Casino (Sol Starport, Sector 5)
 %             CLAIM      - Claim current system (outside Federation Safe Zone)
 +
-! Stacking:   Chain commands with ;  (e.g. 6;P;QS;QB;Q;4)
-! Replay:     REPLAY <n> <reps> replays your last <n> commands.
-! Macros:     MACRO to manage saved Db2 macros; @<name> <reps> to run.
+! Stacking:   Chain commands with ;  (e.g. A 5;QS;QB;A 899;QS;QB)
+! Replay/Mac: REPLAY <n> <reps>  |  MACRO to manage macros; @<name> <reps>
 +
-+ Mini-map:   @=Planet  P=Port  $=Lottery  B=BlackHole  *=Owned  .=Empty
-+ Safe Zone:  Sol (Sector 5: Earth & Sol Starport) + Sectors 1-10 surrounds.
-+
++ Mini-map:   @=Planet  P=Port  !=Ship  $=Lottery  B=BlackHole  *=Owned .=Empty
 % <PF3> Return to Game
 )INIT
 )PROC

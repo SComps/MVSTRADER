@@ -14,7 +14,7 @@
 %COMMAND ===>_ZRET                                                            +
 +Player:~PNAME               +         +Ship:~SHNAME                         +
 + Money:~MONEY          +              +Sect:~SECINFO                        +
-+ Holds:~HOLDS    +                    +Syst:{SYSINFO                        +
++ Holds:~HOLDSTR               +       +Syst:{SYSINFO                        +
 +      Food:~FOOD     +
 + Equipment:~EQUIP    +                %   7     8     9
 +  Material:~MATL     +                {M1                    +
@@ -31,7 +31,7 @@ $PORT REPORT                            ^MLEGEND                              +
 ^PL3                            +
 +Trading lanes lead to:
 ~EXITS                                                                        +
-@1-9:Mv P:Prt L:Pln S:Scn A:Aut B:Bnk SHIP GAL MAIL INTEL GAMBLE MACRO PF1/PF3
+@1-9:Mv P:Prt QS/QB L:Pln S:Scn A:Aut B:Bnk SHIP GAL FIND RADAR WHO PF1/PF3
 $ ~ZMSG                                                                       +
 )INIT
   .CURSOR = ZRET
