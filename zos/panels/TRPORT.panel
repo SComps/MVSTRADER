@@ -13,9 +13,9 @@
 +
 %  Commodity       Port Stock     Market          Mkt Price    On Ship
 +
-+  1. Food         ~PFOOD     +   {FMODE       +  ~EFF_F   +   ^SFOOD   +
-+  2. Equipment    ~PEQUIP    +   {EMODE       +  ~EFF_E   +   ^SEQUIP  +
-+  3. Material     ~PMATL     +   {MMODE       +  ~EFF_M   +   ^SMATL   +
++  1. Food         ~PFOOD     +   {FMODE       +  ~EFFF    +   ^SFOOD   +
++  2. Equipment    ~PEQUIP    +   {EMODE       +  ~EFFE    +   ^SEQUIP  +
++  3. Material     ~PMATL     +   {MMODE       +  ~EFFM    +   ^SMATL   +
 +
 !  Ship Credits: ~SMONEY         +
 !  Free Holds:   ~SFREE          +

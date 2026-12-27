@@ -20,9 +20,9 @@ DO FOREVER
   IF SF THEN FMODE = 'Port Selling' ; ELSE FMODE = 'Port Buying '
   IF SE THEN EMODE = 'Port Selling' ; ELSE EMODE = 'Port Buying '
   IF SM THEN MMODE = 'Port Selling' ; ELSE MMODE = 'Port Buying '
-  EFF_F = EFF_PRC(FP, PFOOD)
-  EFF_E = EFF_PRC(EP, PEQUIP)
-  EFF_M = EFF_PRC(MP, PMATL)
+  EFFF = EFF_PRC(FP, PFOOD)
+  EFFE = EFF_PRC(EP, PEQUIP)
+  EFFM = EFF_PRC(MP, PMATL)
   SMONEY = MONEY ; SFREE = FREEH || ' / ' || HOLDS
   SFOOD = FOOD ; SEQUIP = EQUIP ; SMATL = MATL
   IF CURSEC = 5 THEN CASLINE = "C          - Harry Mudd's Sol Casino"
@@ -85,15 +85,15 @@ EFF_PRC:
 QUICK_SELL:
   SOLD = 0 ; EARN = 0
   IF \SF & FOOD > 0 THEN DO
-    EARN = EARN + FOOD * EFF_F ; PFOOD = PFOOD + FOOD
+    EARN = EARN + FOOD * EFFF ; PFOOD = PFOOD + FOOD
     SOLD = SOLD + FOOD ; FOOD = 0
   END
   IF \SE & EQUIP > 0 THEN DO
-    EARN = EARN + EQUIP * EFF_E ; PEQUIP = PEQUIP + EQUIP
+    EARN = EARN + EQUIP * EFFE ; PEQUIP = PEQUIP + EQUIP
     SOLD = SOLD + EQUIP ; EQUIP = 0
   END
   IF \SM & MATL > 0 THEN DO
-    EARN = EARN + MATL * EFF_M ; PMATL = PMATL + MATL
+    EARN = EARN + MATL * EFFM ; PMATL = PMATL + MATL
     SOLD = SOLD + MATL ; MATL = 0
   END
   IF SOLD = 0 THEN DO
@@ -107,9 +107,9 @@ QUICK_SELL:
 QUICK_BUY:
   IF FREEH <= 0 THEN DO ; ZMSG = 'Cargo holds are already full!' ; RETURN ; END
   SELECT
-    WHEN SF THEN DO ; CN = 'Food' ; BP = EFF_F ; PS = PFOOD ; END
-    WHEN SE THEN DO ; CN = 'Equipment' ; BP = EFF_E ; PS = PEQUIP ; END
-    OTHERWISE DO ; CN = 'Material' ; BP = EFF_M ; PS = PMATL ; END
+    WHEN SF THEN DO ; CN = 'Food' ; BP = EFFF ; PS = PFOOD ; END
+    WHEN SE THEN DO ; CN = 'Equipment' ; BP = EFFE ; PS = PEQUIP ; END
+    OTHERWISE DO ; CN = 'Material' ; BP = EFFM ; PS = PMATL ; END
   END
   QTY = MIN(FREEH, MIN(PS, TRUNC(MONEY / BP)))
   IF QTY <= 0 THEN DO
@@ -129,13 +129,13 @@ TRADE_ITEM:
   ARG PROD
   SELECT
     WHEN PROD = 1 THEN DO
-      CN='Food' ; IS_S=SF ; BP=EFF_F ; PS=PFOOD ; SC=FOOD
+      CN='Food' ; IS_S=SF ; BP=EFFF ; PS=PFOOD ; SC=FOOD
     END
     WHEN PROD = 2 THEN DO
-      CN='Equipment' ; IS_S=SE ; BP=EFF_E ; PS=PEQUIP ; SC=EQUIP
+      CN='Equipment' ; IS_S=SE ; BP=EFFE ; PS=PEQUIP ; SC=EQUIP
     END
     OTHERWISE DO
-      CN='Material' ; IS_S=SM ; BP=EFF_M ; PS=PMATL ; SC=MATL
+      CN='Material' ; IS_S=SM ; BP=EFFM ; PS=PMATL ; SC=MATL
     END
   END
   IF IS_S THEN DO
@@ -154,8 +154,8 @@ TRADE_ITEM:
 
   M_PRC = BP ; ZQTY = MAXQTY ; ZPRC = M_PRC ; HROUND = 1 ; ZMSG = ''
   DO FOREVER
-    IF HROUND >= 3 THEN OFFERLINE = M_PRC 'cr/unit (FINAL OFFER 3/3)'
-    ELSE OFFERLINE = M_PRC 'cr/unit (Round' HROUND'/3)'
+    IF HROUND >= 3 THEN OFFERLN = M_PRC 'cr/unit (FINAL OFFER 3/3)'
+    ELSE OFFERLN = M_PRC 'cr/unit (Round' HROUND'/3)'
     SMONEY = MONEY
     ADDRESS ISPEXEC "DISPLAY PANEL(TRTRDE)"
     IF RC >= 8 | MYPF = 'PF03' THEN DO ; ZMSG = '' ; RETURN ; END

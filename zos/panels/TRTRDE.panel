@@ -10,7 +10,7 @@
 )BODY WIDTH(80) CMD()
 %--------------- ~ACTLBL                                               %-------
 +
-%  Port Offer:     ~OFFERLINE                                                 +
+%  Port Offer:     ~OFFERLN                                                   +
 %  Max Available:  ~MAXQTY   + units
 !  Ship Credits:   ~SMONEY         +
 +

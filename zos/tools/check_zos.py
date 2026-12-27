@@ -96,9 +96,11 @@ def check_panel(path):
     for idx, raw in enumerate(lines, 1):
         if len(raw) > 80:
             issues.append(f"{rel}:{idx} exceeds 80 cols ({len(raw)}): {raw}")
-    # Check for adjacent attribute chars inside )BODY / )MODEL
+    # Check for adjacent attribute chars, invalid/duplicate field names in )BODY / )MODEL
     in_body = False
     attrs = set("%+_")
+    var_attrs = set("_")
+    seen_vars = {}
     for idx, raw in enumerate(lines, 1):
         s = raw.strip()
         if s.startswith(")ATTR"):
@@ -111,17 +113,31 @@ def check_panel(path):
             in_body = False
             continue
         if not in_body:
-            m = re.match(r"^\s*(\S)\s+TYPE\(", raw, re.I)
+            m = re.match(r"^\s*(\S)\s+TYPE\(([^)]+)\)", raw, re.I)
             if m:
-                attrs.add(m.group(1))
+                ch, tp = m.group(1), m.group(2).upper()
+                attrs.add(ch)
+                if tp in ("INPUT", "OUTPUT"):
+                    var_attrs.add(ch)
         else:
             for ci in range(len(raw) - 1):
                 if raw[ci] in attrs and raw[ci + 1] in attrs:
-                    # Allow repeated text-bar chars like --- or ___ only if not attr
                     issues.append(
                         f"{rel}:{idx} adjacent ISPF attr chars '{raw[ci]}{raw[ci+1]}' at col {ci+1}"
                     )
                     break
+            # Check variable names following INPUT/OUTPUT attr chars
+            va_pat = "[" + "".join(re.escape(c) for c in var_attrs) + r"]([A-Z0-9_]+)"
+            for m in re.finditer(va_pat, raw):
+                v = m.group(1)
+                if "_" in v:
+                    issues.append(f"{rel}:{idx} ISPF var '{v}' contains underscore (invalid/attr clash)")
+                elif len(v) > 8:
+                    issues.append(f"{rel}:{idx} ISPF var '{v}' exceeds 8-char ISPF limit ({len(v)})")
+                elif v in seen_vars:
+                    issues.append(f"{rel}:{idx} duplicate ISPF field '{v}' (first on line {seen_vars[v]})")
+                else:
+                    seen_vars[v] = idx
     return issues
 
 

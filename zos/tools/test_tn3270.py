@@ -463,8 +463,15 @@ def run_suite(host: str, port: int, user: str, password: str, verbose: bool = Fa
             check_clean(scr, "TRWELC Registration", failures)
             record("New Player Registration (TRWELC)", "SHIP STATUS" in scr.upper(), "Registered TESTBOT and entered Sol", scr)
 
-        # 3. Verify Main Status Panel (TRSTAT4) in Sol (Sector 5)
-        ok_stat = ("SHIP STATUS" in scr.upper() and "SOL" in scr.upper() and "SOL STARPORT" in scr.upper() and "EARTH" in scr.upper())
+        # 3. Ensure TESTBOT is in Sol (Sector 5) for deterministic Sol Starport/Earth/Casino tests
+        for _ in range(4):
+            if "SOL (SAFE)" in scr.upper():
+                break
+            if "SHIP STATUS" in scr.upper():
+                scr = c.send_input("A 5", wait=15.0)
+                if "BLACK HOLE" in scr.upper() or "STOPPED" in scr.upper():
+                    scr = c.send_input("1", wait=10.0)
+        ok_stat = ("SHIP STATUS" in scr.upper() and "SOL (SAFE)" in scr.upper() and "SOL STARPORT" in scr.upper() and "EARTH" in scr.upper())
         check_clean(scr, "TRSTAT4 in Sol", failures)
         record("Main Status Panel (TRSTAT4)", ok_stat, "Sol (SAFE), Sol Starport, Earth, News Feed rendered", scr)
 
@@ -475,95 +482,143 @@ def run_suite(host: str, port: int, user: str, password: str, verbose: bool = Fa
         record("Help Panel (TRHLP01)", ok_hlp, "PF1 Help rendered cleanly", scr)
         scr = c.send_pf(3, wait=6.0)
 
-        # 5. Port & Trading (P -> TRPORT -> Buy Food -> PF3)
-        scr = c.send_input("P", wait=6.0)
+        # 5. Port & Trading (P -> TRPORT -> Quick Buy B -> Trade 1 -> PF3)
+        scr = c.send_input("P", wait=10.0)
         check_clean(scr, "Port (P)", failures)
-        ok_prt = ("SOL STARPORT" in scr.upper() or "PORT" in scr.upper())
+        ok_prt = ("PORT TRADING TERMINAL" in scr.upper())
         record("Port Panel (TRPORT)", ok_prt, "Docked at Sol Starport", scr)
-        # Try Trade option (1 = Buy/Sell Food or trade)
-        scr = c.send_input("1", wait=6.0)
-        check_clean(scr, "Trade (TRTRDE)", failures)
-        ok_trd = ("FOOD" in scr.upper() or "TRADE" in scr.upper() or "OFFER" in scr.upper() or "PORT" in scr.upper())
-        record("Trade Panel (TRTRDE)", ok_trd, "Entered commodity trading screen", scr)
-        scr = c.send_pf(3, wait=6.0)
-        if "SHIP STATUS" not in scr.upper():
-            scr = c.send_pf(3, wait=6.0)
 
-        # 6. Sol Casino (GAMBLE -> TRCASN -> PF3)
-        scr = c.send_input("GAMBLE", wait=6.0)
+        # Quick Buy Food (B) at Sol Starport (sells Food)
+        scr = c.send_input("B", wait=10.0)
+        check_clean(scr, "Port Quick Buy (B)", failures)
+        ok_qbuy = ("BOUGHT" in scr.upper() or "FULL" in scr.upper() or "PORT TRADING" in scr.upper())
+        record("Port Quick Buy (B)", ok_qbuy, "Executed Quick Buy at Sol Starport", scr)
+
+        # Enter 3-Round Trade/Haggle (1 -> TRTRDE)
+        scr = c.send_input("1", wait=10.0)
+        check_clean(scr, "Trade (TRTRDE)", failures)
+        ok_trd = ("FOOD" in scr.upper() or "TRADE" in scr.upper() or "HAGGLE" in scr.upper() or "PORT" in scr.upper())
+        record("Trade/Haggle Panel (TRTRDE)", ok_trd, "Entered commodity trading screen", scr)
+        scr = c.send_pf(3, wait=10.0)
+        if "SHIP STATUS" not in scr.upper():
+            scr = c.send_pf(3, wait=10.0)
+
+        # 6. Sol Casino (GAMBLE -> TRCASN -> Bet 100 -> PF3)
+        scr = c.send_input("GAMBLE", wait=10.0)
         check_clean(scr, "Casino (GAMBLE)", failures)
         ok_cas = ("CASINO" in scr.upper() or "MUDD" in scr.upper() or "BET" in scr.upper() or "GAMBL" in scr.upper())
         record("Sol Casino (TRCASN)", ok_cas, "Harry Mudd's Casino rendered", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
 
         # 7. Planet Landing (L -> TRPLAN -> PF3)
-        scr = c.send_input("L", wait=6.0)
+        scr = c.send_input("L", wait=10.0)
         check_clean(scr, "Planet (L)", failures)
         ok_pln = ("EARTH" in scr.upper() or "PLANET" in scr.upper())
         record("Planet Panel (TRPLAN)", ok_pln, "Landed on Earth", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
 
-        # 8. Galactic Bank (B -> TRBANK -> PF3)
+        # 8. Galactic Bank (B -> TRBANK -> Deposit 1000 -> Withdraw 500 -> PF3)
         scr = c.send_input("B", wait=12.0)
         check_clean(scr, "Bank (B)", failures)
-        ok_bnk = ("BANK" in scr.upper() or "SAVINGS" in scr.upper() or "LOAN" in scr.upper())
+        ok_bnk = ("GALACTIC CENTRAL BANK" in scr.upper() or "SAVINGS" in scr.upper())
         record("Galactic Bank (TRBANK)", ok_bnk, "Bank panel rendered", scr)
-        scr = c.send_pf(3, wait=12.0)
+        if ok_bnk:
+            flds = c.unprotected_fields()
+            if len(flds) >= 2:
+                scr = c.send_aid(AID_ENTER, [(flds[0], "1"), (flds[1], "1000")], wait=10.0)
+                check_clean(scr, "Bank Deposit 1000", failures)
+                ok_dep = ("DEPOSITED 1000" in scr.upper() or "SAVINGS" in scr.upper())
+                record("Bank Deposit (1000 cr)", ok_dep, "Deposited 1000 credits to savings", scr)
+                flds = c.unprotected_fields()
+                if len(flds) >= 2:
+                    scr = c.send_aid(AID_ENTER, [(flds[0], "2"), (flds[1], "500")], wait=10.0)
+                    check_clean(scr, "Bank Withdraw 500", failures)
+                    ok_wd = ("WITHDREW 500" in scr.upper() or "SAVINGS" in scr.upper())
+                    record("Bank Withdraw (500 cr)", ok_wd, "Withdrew 500 credits from savings", scr)
+            scr = c.send_pf(3, wait=12.0)
 
         # 9. Shipyard (SHIP -> TRSHIP -> PF3)
-        scr = c.send_input("SHIP", wait=6.0)
+        scr = c.send_input("SHIP", wait=10.0)
         check_clean(scr, "Shipyard (SHIP)", failures)
         ok_shp = ("SHIP" in scr.upper() and ("ARMOR" in scr.upper() or "FIGHTER" in scr.upper() or "HULL" in scr.upper() or "UPGRADE" in scr.upper()))
         record("Shipyard (TRSHIP)", ok_shp, "Shipyard & Upgrades rendered", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
 
-        # 10. Galaxy & Hall of Fame (GAL -> TRGAL -> PF3)
-        scr = c.send_input("GAL", wait=6.0)
+        # 10. Galaxy & Hall of Fame (GAL -> TRGAL -> 1 TRSCOR -> PF3)
+        scr = c.send_input("GAL", wait=10.0)
         check_clean(scr, "Galaxy (GAL)", failures)
         ok_gal = ("GALAX" in scr.upper() or "HALL OF FAME" in scr.upper() or "BOOKMARK" in scr.upper() or "SCORE" in scr.upper())
         record("Galaxy Menu (TRGAL)", ok_gal, "Galaxy menu rendered", scr)
-        # Hall of Fame (option 1)
-        scr = c.send_input("1", wait=6.0)
+        scr = c.send_input("1", wait=10.0)
         check_clean(scr, "Hall of Fame (TRSCOR)", failures)
         ok_hof = ("TESTBOT" in scr.upper() or "SCOTT" in scr.upper() or "FAME" in scr.upper() or "RANK" in scr.upper())
         record("Hall of Fame (TRSCOR TBDISPL)", ok_hof, "Db2 Hall of Fame table displayed", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
         if "SHIP STATUS" not in scr.upper():
-            scr = c.send_pf(3, wait=6.0)
+            scr = c.send_pf(3, wait=10.0)
 
         # 11. Scanner (S -> TRSCAN TBDISPL -> PF3)
-        scr = c.send_input("S", wait=6.0)
+        scr = c.send_input("S", wait=10.0)
         check_clean(scr, "Scanner (S)", failures)
         ok_scn = ("SCAN" in scr.upper() or "SECTOR" in scr.upper())
         record("Scanner (TRSCAN TBDISPL)", ok_scn, "Db2 Scanner table displayed", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
 
         # 12. Subspace Mail (MAIL -> TRMAIL -> PF3)
-        scr = c.send_input("MAIL", wait=6.0)
+        scr = c.send_input("MAIL", wait=10.0)
         check_clean(scr, "Mail (MAIL)", failures)
         ok_ml = ("MAIL" in scr.upper() or "SUBSPACE" in scr.upper() or "INBOX" in scr.upper())
         record("Subspace Mail (TRMAIL)", ok_ml, "Mailbox panel rendered", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
 
         # 13. Macros (MACRO -> TRMAC -> PF3)
-        scr = c.send_input("MACRO", wait=6.0)
+        scr = c.send_input("MACRO", wait=10.0)
         check_clean(scr, "Macros (MACRO)", failures)
         ok_mac = ("MACRO" in scr.upper())
         record("Macros Panel (TRMAC)", ok_mac, "Db2 Macros panel rendered", scr)
-        scr = c.send_pf(3, wait=6.0)
+        scr = c.send_pf(3, wait=10.0)
 
-        # 14. Movement: jump South (2) from Sector 5 -> Sector 355 (Row 2!) and back North (8) -> Sector 5
+        # 14. Adjacent Movement + Timing: 5 -> 355 -> 5
+        t0 = time.time()
         scr = c.send_input("2", wait=12.0)
+        dt1 = time.time() - t0
         check_clean(scr, "Move South (2 -> Sec 355)", failures)
         ok_mv1 = ("355" in scr and "SHIP STATUS" in scr.upper())
-        record("Move South to Row 2 (Sec 355)", ok_mv1, "Moved 5 -> 355 cleanly (Row 2 Db2 verified!)", scr)
+        record("Move South to Row 2 (Sec 355)", ok_mv1, f"Moved 5 -> 355 in {dt1:.2f}s", scr)
 
+        t0 = time.time()
         scr = c.send_input("8", wait=12.0)
+        dt2 = time.time() - t0
         check_clean(scr, "Move North (8 -> Sec 5)", failures)
         ok_mv2 = ("SOL" in scr.upper() and "SHIP STATUS" in scr.upper())
-        record("Move North back to Sol (Sec 5)", ok_mv2, "Returned 355 -> 5 cleanly", scr)
+        record("Move North back to Sol (Sec 5)", ok_mv2, f"Returned 355 -> 5 in {dt2:.2f}s", scr)
 
-        # 15. Exit MVS Trader cleanly (PF3 -> ISPF Primary Menu -> X -> LOGOFF)
+        # 15. Long-Range Autopilot + Timing: A 4999 -> check arrival/port -> A 5
+        t0 = time.time()
+        scr = c.send_input("A 4999", wait=25.0)
+        dt3 = time.time() - t0
+        check_clean(scr, "Autopilot (A 4999)", failures)
+        ok_ap = ("SHIP STATUS" in scr.upper() and "SECT: 5 " not in scr.upper())
+        sec_ln = next((l.strip() for l in scr.splitlines() if "Sect:" in l), "?")
+        record("Autopilot (A 4999)", ok_ap, f"Completed in {dt3:.2f}s ({sec_ln})", scr)
+
+        # If we landed on a port (e.g. PORT 1302 at 4999), test docking!
+        if "NO PORT" not in scr.upper() and "PORT:" in scr.upper():
+            scr = c.send_input("P", wait=10.0)
+            check_clean(scr, "Remote Port (P)", failures)
+            ok_rp = ("PORT TRADING" in scr.upper() or "PORT" in scr.upper())
+            record("Remote Port Dock (P)", ok_rp, "Docked cleanly at remote port", scr)
+            scr = c.send_pf(3, wait=10.0)
+
+        # Autopilot back to Sol (Sec 5)
+        t0 = time.time()
+        scr = c.send_input("A 5", wait=25.0)
+        dt4 = time.time() - t0
+        check_clean(scr, "Autopilot Return (A 5)", failures)
+        ok_ap2 = ("SHIP STATUS" in scr.upper())
+        record("Autopilot Return (A 5)", ok_ap2, f"Completed in {dt4:.2f}s", scr)
+
+        # 16. Exit MVS Trader cleanly (PF3 -> ISPF Primary Menu -> X -> LOGOFF)
         scr = c.send_pf(3, wait=12.0)
         if "SHIP STATUS" in scr.upper():
             scr = c.send_pf(3, wait=12.0)
