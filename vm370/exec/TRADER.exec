@@ -73,7 +73,7 @@ END
 CALL TRGALAXY 'MAILONLY'
 
 MACQ.0 = 0 ; MACQ_POS = 1 ; HIST.0 = 0
-LEAVING = 0 ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; TURN_CNT = 0
+LEAVING = 0 ; DIRTY_PLY = 1 ; DIRTY_MAP = 1 ; MOD4_DIRTY = 1 ; TURN_CNT = 0
 
 /* Main Game Loop */
 DO WHILE LEAVING = 0
@@ -81,18 +81,21 @@ DO WHILE LEAVING = 0
     IF LOAD_PLAYER() <> 0 THEN LEAVE
     DIRTY_PLY = 0
   END
-  CALL LOAD_SECTOR_AND_MAP CURSEC
-  IF \IS_SAFE(CURSEC) THEN DO
-    IF HAS_HDEF = 1 | SHP9.CURSEC = 1 THEN DO
-      CALL TRCOMBAT UID, CURSEC, MAXR, MAXC
-      IF LOAD_PLAYER() <> 0 THEN LEAVE
-      CALL LOAD_SECTOR_AND_MAP CURSEC
-      MOD4_DIRTY = 1
-    END
-    IF BLACKHOLE = '1' | LOTTERY = '1' THEN DO
-      CALL CHECK_HAZARD
-      CALL LOAD_SECTOR_AND_MAP CURSEC
-      MOD4_DIRTY = 1
+  IF DIRTY_MAP = 1 THEN DO
+    CALL LOAD_SECTOR_AND_MAP CURSEC
+    DIRTY_MAP = 0
+    IF \IS_SAFE(CURSEC) THEN DO
+      IF HAS_HDEF = 1 | HAS_SHP = 1 THEN DO
+        CALL TRCOMBAT UID, CURSEC, MAXR, MAXC
+        IF LOAD_PLAYER() <> 0 THEN LEAVE
+        CALL LOAD_SECTOR_AND_MAP CURSEC
+        MOD4_DIRTY = 1
+      END
+      IF BLACKHOLE = '1' | LOTTERY = '1' THEN DO
+        CALL CHECK_HAZARD
+        CALL LOAD_SECTOR_AND_MAP CURSEC
+        MOD4_DIRTY = 1
+      END
     END
   END
   CALL SHOW_STATUS
@@ -152,118 +155,57 @@ LOAD_SECTOR_AND_MAP:
   ROW = TRUNC((S_ID - 1) / MAXC) + 1 ; COL = ((S_ID - 1) // MAXC) + 1
   SYSNAME = 'Uncharted Space' ; SOWNER = '-' ; BLACKHOLE = '0' ; LOTTERY = '0'
   PRTNAME = 'NO PORT' ; HAS_PORT = 0 ; PL1 = '' ; PL2 = '' ; PL3 = ''
-  PLNNAME = 'No planet' ; HAS_PLAN = 0 ; HAS_HDEF = 0
-  DROP CELL. SHP9. ; CELL. = '  .  ' ; SHP9. = 0
+  PLNNAME = 'No planet' ; HAS_PLAN = 0 ; HAS_HDEF = 0 ; HAS_SHP = 0
+  DROP SCAN. ; SCAN.0 = 0
 
-  /* Row-band sharded load of ports & planets in the 3x3 box (O(1)!) */
-  DROP PRT9. PLN9. ; PRT9. = '' ; PLN9. = ''
-  R1 = MAX(1, ROW - 1) ; R2 = MIN(MAXR, ROW + 1)
-  C1 = MAX(1, COL - 1) ; C2 = MIN(MAXC, COL + 1)
-  B1 = TRUNC((R1 - 1) / 5) + 1 ; B2 = TRUNC((R2 - 1) / 5) + 1
-  DO BI = B1 TO B2
-    REM = TRIO('GETPRTB' BI)
-    DO WHILE REM <> ''
-      P2 = POS('||', REM)
-      IF P2 > 0 THEN DO
-        REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
-      END
-      ELSE DO ; REC = REM ; REM = '' ; END
-      PS9 = WORD(REC, 1)
-      PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
-      IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PRT9.PS9 = REC
-    END
-    REM = TRIO('GETPLNB' BI)
-    DO WHILE REM <> ''
-      P2 = POS('||', REM)
-      IF P2 > 0 THEN DO
-        REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
-      END
-      ELSE DO ; REC = REM ; REM = '' ; END
-      PS9 = WORD(REC, 1)
-      PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
-      IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PLN9.PS9 = REC
-    END
-  END
-
-  /* Scan ships for '!' indicator on 3x3 minimap */
-  ALLP = TRIO('ALLPLY') ; REM = ALLP
+  /* Single batched TRIO('LOADMAP') call (14 calls -> 1!) */
+  PAY = TRIO('LOADMAP' UID S_ID)
+  DROP SEG. ; SEG.0 = 0 ; REM = PAY
   DO WHILE REM <> ''
     P2 = POS('||', REM)
-    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
-    ELSE DO ; REC = REM ; REM = '' ; END
-    PARSE VAR REC EHEAD '|' .
-    EU = WORD(EHEAD, 1) ; EFG = WORD(EHEAD, 10) ; ESC = WORD(EHEAD, 16)
-    IF EU <> UID & EFG > 0 THEN DO
-      ER = TRUNC((ESC-1)/MAXC)+1 ; EC = ((ESC-1)//MAXC)+1
-      IF ER >= R1 & ER <= R2 & EC >= C1 & EC <= C2 THEN SHP9.ESC = 1
+    IF P2 > 0 THEN DO
+      K = SEG.0 + 1 ; SEG.K = LEFT(REM, P2-1) ; SEG.0 = K
+      REM = SUBSTR(REM, P2+2)
     END
+    ELSE DO ; K = SEG.0 + 1 ; SEG.K = REM ; SEG.0 = K ; REM = '' ; END
   END
+  IF SEG.0 < 4 THEN RETURN
 
-  /* Load 3x3 neighborhood sectors */
-  DO MR = R1 TO R2
-    DO MC = C1 TO C2
-      SID9 = ((MR - 1) * MAXC) + MC
-      DR = MR - ROW + 2 ; DC = MC - COL + 2
-      SR9 = TRIO('GETSEC' SID9)
-      IF SR9 = 'NOTFOUND' THEN ITERATE
-      PARSE VAR SR9 SHEAD '|' MSN
-      PARSE VAR SHEAD . . . MO MB ML
-      PR9 = PRT9.SID9 ; PL9 = PLN9.SID9
-      SYM = ''
-      IF PL9 <> '' THEN SYM = SYM || '@'
-      IF PR9 <> '' THEN SYM = SYM || 'P'
-      IF SHP9.SID9 = 1     THEN SYM = SYM || '!'
-      IF ML = '1'          THEN SYM = SYM || '$'
-      IF MB = '1'          THEN SYM = SYM || 'B'
-      IF MO = UID          THEN SYM = SYM || '*'
-      IF SYM = ''          THEN SYM = '.'
-      CELL.DR.DC = CENTER(STRIP(LEFT(SYM, 5)), 5)
+  PARSE VAR SEG.1 MHEAD '|' SYSNAME
+  PARSE VAR MHEAD HAS_HDEF HAS_SHP BLACKHOLE LOTTERY SOWNER
+  SYSNAME = STRIP(SYSNAME)
 
-      IF SID9 = S_ID THEN DO
-        SYSNAME = STRIP(MSN) ; SOWNER = MO ; BLACKHOLE = MB ; LOTTERY = ML
-        IF PR9 <> '' THEN DO
-          HAS_PORT = 1
-          PARSE VAR PR9 P9H '|' PRTNAME
-          PARSE VAR P9H . . MFQ . MEQ . MMQ .
-          SF = (MFQ >= MEQ & MFQ >= MMQ)
-          SE = (MEQ > MFQ & MEQ >= MMQ)
-          SM = (MMQ > MFQ & MMQ > MEQ)
-          IF SF THEN PL1 = '     Food:' RIGHT(MFQ,8) '(Selling)'
-          ELSE       PL1 = '     Food:' RIGHT(MFQ,8) '(Buying)'
-          IF SE THEN PL2 = 'Equipment:' RIGHT(MEQ,8) '(Selling)'
-          ELSE       PL2 = 'Equipment:' RIGHT(MEQ,8) '(Buying)'
-          IF SM THEN PL3 = ' Material:' RIGHT(MMQ,8) '(Selling)'
-          ELSE       PL3 = ' Material:' RIGHT(MMQ,8) '(Buying)'
-        END
-        IF PL9 <> '' THEN DO
-          HAS_PLAN = 1 ; PARSE VAR PL9 . '|' PLNNAME
-          PLNNAME = STRIP(PLNNAME)
-        END
-        DF9 = TRIO('GETDEF' SID9)
-        IF DF9 <> 'NOTFOUND' THEN DO
-          PARSE VAR DF9 . MDO MDP MDF .
-          IF MDF > 0 & MDO <> '-' & MDO <> UID & (MDP = '3' | MDP = '4') ,
-            THEN HAS_HDEF = 1
-        END
-      END
-    END
-  END
-  CELL.2.2 = ' *** '
-  IF ROW = 1    THEN DO ; CELL.1.1=' XXX '; CELL.1.2=' XXX '
-  CELL.1.3=' XXX ' ; END
-  IF ROW = MAXR THEN DO ; CELL.3.1=' XXX '; CELL.3.2=' XXX '
-  CELL.3.3=' XXX ' ; END
-  IF COL = 1    THEN DO ; CELL.1.1=' XXX '; CELL.2.1=' XXX '
-  CELL.3.1=' XXX ' ; END
-  IF COL = MAXC THEN DO ; CELL.1.3=' XXX '; CELL.2.3=' XXX '
-  CELL.3.3=' XXX ' ; END
+  PARSE VAR SEG.2 C11 '|' C12 '|' C13 '|' C21 '|' C22 '|' C23 '|' ,
+    C31 '|' C32 '|' C33
   M1 = ':-----:-----:-----.'
-  M2 = ':'CELL.1.1':'CELL.1.2':'CELL.1.3':'
+  M2 = ':'C11':'C12':'C13':'
   M3 = ':-----:-----:-----.'
-  M4 = ':'CELL.2.1':'CELL.2.2':'CELL.2.3':'
+  M4 = ':'C21':'C22':'C23':'
   M5 = ':-----:-----:-----.'
-  M6 = ':'CELL.3.1':'CELL.3.2':'CELL.3.3':'
+  M6 = ':'C31':'C32':'C33':'
   M7 = ':-----:-----:-----.'
+
+  IF SEG.3 <> 'NONE' THEN DO
+    HAS_PORT = 1
+    PARSE VAR SEG.3 P9H '|' PRTNAME
+    PARSE VAR P9H . . MFQ . MEQ . MMQ .
+    SF = (MFQ >= MEQ & MFQ >= MMQ)
+    SE = (MEQ > MFQ & MEQ >= MMQ)
+    SM = (MMQ > MFQ & MMQ > MEQ)
+    IF SF THEN PL1 = '     Food:' RIGHT(MFQ,8) '(Selling)'
+    ELSE       PL1 = '     Food:' RIGHT(MFQ,8) '(Buying)'
+    IF SE THEN PL2 = 'Equipment:' RIGHT(MEQ,8) '(Selling)'
+    ELSE       PL2 = 'Equipment:' RIGHT(MEQ,8) '(Buying)'
+    IF SM THEN PL3 = ' Material:' RIGHT(MMQ,8) '(Selling)'
+    ELSE       PL3 = ' Material:' RIGHT(MMQ,8) '(Buying)'
+  END
+  IF SEG.4 <> 'NONE' THEN DO
+    HAS_PLAN = 1 ; PARSE VAR SEG.4 . '|' PLNNAME
+    PLNNAME = STRIP(PLNNAME)
+  END
+  DO SI = 5 TO SEG.0
+    K = SCAN.0 + 1 ; SCAN.K = SEG.SI ; SCAN.0 = K
+  END
   RETURN
 
 CHECK_HAZARD:
@@ -386,7 +328,7 @@ SHOW_STATUS:
 
     CALL FSCURSOR 2, 15
     CALL FSEWRITE UNLOCK
-    CALL TRENV 'SET', 'ZMSG', ''
+    IF ZMSG <> '' THEN CALL TRENV 'SET', 'ZMSG', ''
   END
 
   IF AID = 'PF3' | AID = 'PF15' THEN DO ; LEAVING = 1 ; RETURN ; END
@@ -419,27 +361,30 @@ SHOW_STATUS:
     WHEN COMM = 'M' THEN CALL DO_MOVE OPT
     WHEN COMM = 'P' | COMM = 'PORT' THEN DO
       IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
-      ELSE DO ; CALL TRPORT UID, CURSEC ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; END
+      ELSE DO ; CALL TRPORT UID, CURSEC ; DIRTY_PLY = 1 ; DIRTY_MAP = 1
+      MOD4_DIRTY = 1 ; END
     END
     WHEN COMM = 'QS' THEN DO
       IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
-      ELSE DO ; CALL TRPORT UID, CURSEC, 'QS' ; DIRTY_PLY = 1 ; END
+      ELSE DO ; CALL TRPORT UID, CURSEC, 'QS' ; DIRTY_PLY = 1
+      DIRTY_MAP = 1 ; END
     END
     WHEN COMM = 'QB' THEN DO
       IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
-      ELSE DO ; CALL TRPORT UID, CURSEC, 'QB' ; DIRTY_PLY = 1 ; END
+      ELSE DO ; CALL TRPORT UID, CURSEC, 'QB' ; DIRTY_PLY = 1
+      DIRTY_MAP = 1 ; END
     END
     WHEN COMM = 'L' | COMM = 'LAND' THEN DO
       IF HAS_PLAN = 0 THEN CALL SETMSG 'There is no planet in this sector.'
       ELSE DO ; CALL TRPLANET UID, CURSEC, MAXC ; DIRTY_PLY = 1
-      MOD4_DIRTY = 1 ; END
+      DIRTY_MAP = 1 ; MOD4_DIRTY = 1 ; END
     END
     WHEN COMM = 'S' | COMM = 'SCAN' THEN CALL DO_SCANNER
     WHEN COMM = 'A' | COMM = 'AUTO' THEN CALL DO_AUTOPILOT OPT
     WHEN COMM = 'B' | COMM = 'BANK' THEN DO ; CALL TRBANK UID
     DIRTY_PLY = 1 ; END
     WHEN COMM = 'SHIP' THEN DO ; CALL TRSHIP UID, CURSEC, MAXC
-    DIRTY_PLY = 1 ; END
+    DIRTY_PLY = 1 ; DIRTY_MAP = 1 ; END
     WHEN COMM = 'GAL' | COMM = 'GALAXY' THEN DO ; CALL TRGALAXY ''
     DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; END
     WHEN COMM = 'FIND' | COMM = 'ROUTES' THEN CALL TRGALAXY 'FIND' OPT
@@ -458,7 +403,8 @@ SHOW_STATUS:
       END
       ELSE CALL SETMSG 'Harry Mudd only runs his casino at Sol (Sec 5).'
     END
-    WHEN COMM = 'CLAIM' THEN DO ; CALL DO_CLAIM OPT ; MOD4_DIRTY = 1 ; END
+    WHEN COMM = 'CLAIM' THEN DO ; CALL DO_CLAIM OPT ; DIRTY_MAP = 1
+    MOD4_DIRTY = 1 ; END
     WHEN COMM = 'MACRO' THEN CALL DO_MACROS
     WHEN COMM = 'REPLAY' THEN CALL DO_REPLAY OPT
     OTHERWISE CALL SETMSG 'Unknown command:' COMM '(Press PF1 for Help)'
@@ -478,7 +424,7 @@ DO_MOVE:
     CALL SETMSG 'Cannot move to sector' TOSEC 'from here.'
     MACQ_POS = MACQ.0 + 1 ; RETURN
   END
-  CURSEC = TOSEC ; CALL SAVE_PLAYER
+  CURSEC = TOSEC ; CALL SAVE_PLAYER ; DIRTY_MAP = 1
   RETURN
 
 DO_SCANNER:
@@ -487,25 +433,8 @@ DO_SCANNER:
     '--------------- LONG-RANGE 3x3 SECTOR SCANNER ----------------------'
   CALL FSDATA P, TURQUOISE, NORMAL, 3, 2, 74, ,
     'Sector  Coords   Port                  Planet                Hazards'
-  R1 = MAX(1, ROW-1) ; R2 = MIN(MAXR, ROW+1)
-  C1 = MAX(1, COL-1) ; C2 = MIN(MAXC, COL+1)
-  LN = 4
-  DO SR = R1 TO R2
-    DO SC = C1 TO C2
-      SID = ((SR-1)*MAXC) + SC
-      IF SID = CURSEC THEN ITERATE
-      SR9 = TRIO('GETSEC' SID) ; PARSE VAR SR9 SH '|' .
-      PARSE VAR SH . . . MO MB ML
-      PR9 = PRT9.SID
-      IF PR9 <> '' THEN PARSE VAR PR9 . '|' PN ; ELSE PN = '-'
-      PL9 = PLN9.SID
-      IF PL9 <> '' THEN PARSE VAR PL9 . '|' LN2 ; ELSE LN2 = '-'
-      HZ = '' ; IF MB='1' THEN HZ=HZ'BH ' ; IF ML='1' THEN HZ=HZ'LOT '
-      IF SHP9.SID=1 THEN HZ=HZ'SHIP '
-      LN = LN + 1
-      CALL FSDATA P, WHITE, NORMAL, LN, 2, 76, ,
-        RIGHT(SID,6) LEFT(SR','SC,8) LEFT(PN,21) LEFT(LN2,21) HZ
-    END
+  DO SI = 1 TO SCAN.0
+    CALL FSDATA P, WHITE, NORMAL, 4 + SI, 2, 76, SCAN.SI
   END
   CALL FSDATA P, GREEN, NORMAL, 16, 2, 30, 'Enter Sector # to move (or PF3):'
   CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 16, 34, 7, '', 'ZSEC'
@@ -550,7 +479,7 @@ DO_AUTOPILOT:
     CALL SETMSG 'Autopilot error:' RES ; RETURN
   END
   CURSEC = NEWSEC
-  IF TOTAL_HOPS > 0 THEN CALL SAVE_PLAYER
+  IF TOTAL_HOPS > 0 THEN DO ; CALL SAVE_PLAYER ; DIRTY_MAP = 1 ; END
   IF STOPPED = 1 THEN
     CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' STOPSEC'!'
   ELSE IF CURSEC = DSEC THEN DO

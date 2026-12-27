@@ -6,7 +6,7 @@
 /* ================================================================ */
 ARG UID, CURSEC, MAXR, MAXC
 UID = STRIP(TRANSLATE(UID)) ; CURSEC = STRIP(CURSEC)
-IF MAXR = '' THEN MAXR = 100 ; IF MAXC = '' THEN MAXC = 100
+IF MAXR = '' THEN MAXR = 350 ; IF MAXC = '' THEN MAXC = 350
 
 /* Federation Safe Zone is hostility-free */
 SR = TRUNC((CURSEC - 1) / MAXC) + 1 ; SC = ((CURSEC - 1) // MAXC) + 1
