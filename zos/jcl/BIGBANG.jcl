@@ -1,5 +1,5 @@
 //TRDRBANG JOB (ACCT),'TRADER BIG BANG',CLASS=A,MSGCLASS=A,
-//             NOTIFY=&SYSUID,REGION=0M
+//             NOTIFY=&SYSUID,REGION=0M,TIME=1440
 //* ===================================================================
 //* Populate TRADER.* Db2 tables (122,500 sectors, Sol, Cabal, NPCs)
 //* ===================================================================
