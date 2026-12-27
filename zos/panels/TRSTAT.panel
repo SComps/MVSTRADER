@@ -1,0 +1,41 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+  { TYPE(OUTPUT) INTENS(LOW)  COLOR(TURQ)
+  } TYPE(OUTPUT) INTENS(HIGH) COLOR(RED)
+)BODY WIDTH(80) CMD()
+%--------------- SHIP STATUS (~SHNAME                        %)---------------
+%COMMAND ===>_ZRET                                                            +
++Player:~PNAME               +         +Ship:~SHNAME                         +
++ Money:~MONEY          +              +Sect:~SECINFO                        +
++ Holds:~HOLDS    +                    +Syst:{SYSINFO                        +
++      Food:~FOOD     +
++ Equipment:~EQUIP    +                %   7     8     9
++  Material:~MATL     +                {M1                    +
++                                      {M2                    +
++  Fighters:~FIGHTERS  +               {M3                    +
++     Mines:~MINES     +             %4{M4                    %6
++   Genesis:~GENDEV +                  {M5                    +
++     Nukes:~NUKES  +                  {M6                    +
++     Boots:~BOOTS  +                  {M7                    +
++     Armor:~ARMOR  +                  %   1     2     3
+$PORT REPORT                           +@:Plnt P:Port $:Lot B:BH *:Own
+^PL1                            +      +PORT:  ~PRTNAME                      +
+^PL2                            +      +PLANET:}PLNNAME                      +
+^PL3                            +
++Trading lanes lead to:
+~EXITS                                                                        +
+@1-9:Mv P:Prt L:Pln S:Scn A:Aut B:Bnk SHIP GAL MAIL INTEL GAMBLE MACRO PF1/PF3
+$ ~ZMSG                                                                       +
+)INIT
+  .CURSOR = ZRET
+  .HELP   = TRHLP01
+)PROC
+  &MYPF = .PFKEY
+)END

@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  01 TYPE(DATAOUT) INTENS(HIGH) COLOR(WHITE)
+  02 TYPE(DATAOUT) INTENS(LOW)  COLOR(TURQ)
+  03 TYPE(DATAOUT) INTENS(LOW)  COLOR(BLUE)
+  04 TYPE(DATAOUT) INTENS(HIGH) COLOR(YELLOW)
+  05 TYPE(DATAOUT) INTENS(HIGH) COLOR(PINK)
+  06 TYPE(DATAOUT) INTENS(LOW)  COLOR(GREEN)
+  07 TYPE(DATAOUT) INTENS(HIGH) COLOR(RED)
+  @  AREA(DYNAMIC) SCROLL(OFF)
+)BODY WIDTH(80) CMD()
+@TDATA                                                                        @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+@                                                                             @
+)INIT
+)PROC
+  &MYPF = .PFKEY
+)END

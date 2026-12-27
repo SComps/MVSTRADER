@@ -1,0 +1,249 @@
+/* REXX */
+/* ================================================================ */
+/* TRPORT - PORT TRADING, SUPPLY/DEMAND, 3-ROUND HAGGLE & CASINO    */
+/* ================================================================ */
+ARG UID, CURSEC, DIRECT
+UID = STRIP(UID) ; CURSEC = STRIP(CURSEC)
+DIRECT = STRIP(TRANSLATE(DIRECT))
+
+IF DIRECT = 'GAMBLE' THEN DO
+  CALL DO_CASINO ; RETURN 0
+END
+
+ZMSG = ''
+DO FOREVER
+  IF LOAD_DATA() <> 0 THEN RETURN 0
+  FREEH = HOLDS - (FOOD + EQUIP + MATL)
+  SF = (PFOOD >= PEQUIP & PFOOD >= PMATL)
+  SE = (PEQUIP > PFOOD & PEQUIP >= PMATL)
+  SM = (PMATL > PFOOD & PMATL > PEQUIP)
+  IF SF THEN FMODE = 'Port Selling' ; ELSE FMODE = 'Port Buying '
+  IF SE THEN EMODE = 'Port Selling' ; ELSE EMODE = 'Port Buying '
+  IF SM THEN MMODE = 'Port Selling' ; ELSE MMODE = 'Port Buying '
+  EFF_F = EFF_PRC(FP, PFOOD)
+  EFF_E = EFF_PRC(EP, PEQUIP)
+  EFF_M = EFF_PRC(MP, PMATL)
+  SMONEY = MONEY ; SFREE = FREEH || ' / ' || HOLDS
+  SFOOD = FOOD ; SEQUIP = EQUIP ; SMATL = MATL
+  IF CURSEC = 5 THEN CASLINE = "C          - Harry Mudd's Sol Casino"
+  ELSE CASLINE = ''
+
+  ZSEL = ''
+  ADDRESS ISPEXEC "DISPLAY PANEL(TRPORT)"
+  IF RC = 8 | MYPF = 'PF03' THEN RETURN 0
+  ZSEL = STRIP(TRANSLATE(ZSEL))
+  SELECT
+    WHEN ZSEL = 'S' THEN CALL QUICK_SELL
+    WHEN ZSEL = 'B' THEN CALL QUICK_BUY
+    WHEN ZSEL = 'K' THEN CALL TRBANK UID
+    WHEN ZSEL = 'C' & CURSEC = 5 THEN CALL DO_CASINO
+    WHEN WORDPOS(ZSEL, '1 2 3') > 0 THEN CALL TRADE_ITEM ZSEL
+    OTHERWISE IF ZSEL <> '' THEN ZMSG = 'Enter 1-3, S, B, K, or C.'
+  END
+END
+
+LOAD_DATA:
+  SQL = "SELECT HOLDS,FOOD,EQUIP,MATL,MONEY FROM TRADER.PLAYERS" ,
+    "WHERE USERID='"UID"'"
+  ADDRESS DSNREXX "EXECSQL PREPARE SP1 FROM :SQL"
+  ADDRESS DSNREXX "EXECSQL DECLARE CP1 CURSOR FOR SP1"
+  ADDRESS DSNREXX "EXECSQL OPEN CP1"
+  ADDRESS DSNREXX "EXECSQL FETCH CP1 INTO :HOLDS,:FOOD,:EQUIP,:MATL,:MONEY"
+  FRC = SQLCODE
+  ADDRESS DSNREXX "EXECSQL CLOSE CP1"
+  IF FRC <> 0 THEN RETURN 4
+
+  SQL = "SELECT PORT_NAME,FOOD_QTY,FOOD_PRC,EQUIP_QTY,EQUIP_PRC," ,
+    "MATL_QTY,MATL_PRC FROM TRADER.PORTS WHERE SECT_ID="CURSEC
+  ADDRESS DSNREXX "EXECSQL PREPARE SP2 FROM :SQL"
+  ADDRESS DSNREXX "EXECSQL DECLARE CP2 CURSOR FOR SP2"
+  ADDRESS DSNREXX "EXECSQL OPEN CP2"
+  ADDRESS DSNREXX "EXECSQL FETCH CP2 INTO" ,
+    ":PRTNAME,:PFOOD,:FP,:PEQUIP,:EP,:PMATL,:MP"
+  FRC = SQLCODE
+  ADDRESS DSNREXX "EXECSQL CLOSE CP2"
+  IF FRC <> 0 THEN RETURN 4
+  PRTNAME = STRIP(PRTNAME)
+  RETURN 0
+
+SAVE_TRADE:
+  SQL = "UPDATE TRADER.PLAYERS SET FOOD="FOOD",EQUIP="EQUIP"," ,
+    "MATL="MATL",MONEY="MONEY" WHERE USERID='"UID"'"
+  ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
+  SQL = "UPDATE TRADER.PORTS SET FOOD_QTY="PFOOD",EQUIP_QTY="PEQUIP"," ,
+    "MATL_QTY="PMATL" WHERE SECT_ID="CURSEC
+  ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
+  ADDRESS DSNREXX "EXECSQL COMMIT"
+  RETURN
+
+EFF_PRC:
+  ARG BASE, STK
+  CLAMP = MIN(500000, MAX(0, STK))
+  DELTA = TRUNC(((250000 - CLAMP) * 25) / 250000)
+  RETURN MAX(10, TRUNC((BASE * (100 + DELTA)) / 100))
+
+QUICK_SELL:
+  SOLD = 0 ; EARN = 0
+  IF \SF & FOOD > 0 THEN DO
+    EARN = EARN + FOOD * EFF_F ; PFOOD = PFOOD + FOOD
+    SOLD = SOLD + FOOD ; FOOD = 0
+  END
+  IF \SE & EQUIP > 0 THEN DO
+    EARN = EARN + EQUIP * EFF_E ; PEQUIP = PEQUIP + EQUIP
+    SOLD = SOLD + EQUIP ; EQUIP = 0
+  END
+  IF \SM & MATL > 0 THEN DO
+    EARN = EARN + MATL * EFF_M ; PMATL = PMATL + MATL
+    SOLD = SOLD + MATL ; MATL = 0
+  END
+  IF SOLD = 0 THEN DO
+    ZMSG = 'No cargo onboard that this port buys.' ; RETURN
+  END
+  MONEY = MONEY + EARN
+  CALL SAVE_TRADE
+  ZMSG = 'Sold' SOLD 'holds for' EARN 'credits!'
+  RETURN
+
+QUICK_BUY:
+  IF FREEH <= 0 THEN DO ; ZMSG = 'Cargo holds are already full!' ; RETURN ; END
+  SELECT
+    WHEN SF THEN DO ; CN = 'Food' ; BP = EFF_F ; PS = PFOOD ; END
+    WHEN SE THEN DO ; CN = 'Equipment' ; BP = EFF_E ; PS = PEQUIP ; END
+    OTHERWISE DO ; CN = 'Material' ; BP = EFF_M ; PS = PMATL ; END
+  END
+  QTY = MIN(FREEH, MIN(PS, TRUNC(MONEY / BP)))
+  IF QTY <= 0 THEN DO
+    ZMSG = 'Cannot buy' CN '(credits or stock).' ; RETURN
+  END
+  COST = QTY * BP ; MONEY = MONEY - COST
+  SELECT
+    WHEN SF THEN DO ; PFOOD = PFOOD - QTY ; FOOD = FOOD + QTY ; END
+    WHEN SE THEN DO ; PEQUIP = PEQUIP - QTY ; EQUIP = EQUIP + QTY ; END
+    OTHERWISE DO ; PMATL = PMATL - QTY ; MATL = MATL + QTY ; END
+  END
+  CALL SAVE_TRADE
+  ZMSG = 'Bought' QTY CN 'for' COST 'credits!'
+  RETURN
+
+TRADE_ITEM:
+  ARG PROD
+  SELECT
+    WHEN PROD = 1 THEN DO
+      CN='Food' ; IS_S=SF ; BP=EFF_F ; PS=PFOOD ; SC=FOOD
+    END
+    WHEN PROD = 2 THEN DO
+      CN='Equipment' ; IS_S=SE ; BP=EFF_E ; PS=PEQUIP ; SC=EQUIP
+    END
+    OTHERWISE DO
+      CN='Material' ; IS_S=SM ; BP=EFF_M ; PS=PMATL ; SC=MATL
+    END
+  END
+  IF IS_S THEN DO
+    ACTLBL = 'BUYING' CN 'FROM' PRTNAME
+    MAXQTY = MIN(FREEH, MIN(PS, TRUNC(MONEY / BP)))
+    THINT = 'Lower price to haggle for a discount (3 rounds max).'
+  END
+  ELSE DO
+    ACTLBL = 'SELLING' CN 'TO' PRTNAME
+    MAXQTY = SC
+    THINT = 'Raise price to haggle for more credits (3 rounds max).'
+  END
+  IF MAXQTY <= 0 THEN DO
+    ZMSG = 'Nothing available to trade for' CN'.' ; RETURN
+  END
+
+  M_PRC = BP ; ZQTY = MAXQTY ; ZPRC = M_PRC ; HROUND = 1 ; ZMSG = ''
+  DO FOREVER
+    IF HROUND >= 3 THEN OFFERLINE = M_PRC 'cr/unit (FINAL OFFER 3/3)'
+    ELSE OFFERLINE = M_PRC 'cr/unit (Round' HROUND'/3)'
+    SMONEY = MONEY
+    ADDRESS ISPEXEC "DISPLAY PANEL(TRTRDE)"
+    IF RC = 8 | MYPF = 'PF03' THEN DO ; ZMSG = '' ; RETURN ; END
+    ZQTY = STRIP(ZQTY) ; ZPRC = STRIP(ZPRC)
+    IF \DATATYPE(ZQTY,'W') | ZQTY < 1 | ZQTY > MAXQTY THEN DO
+      ZMSG = 'Quantity must be 1 to' MAXQTY'.' ; ITERATE
+    END
+    IF \DATATYPE(ZPRC,'W') | ZPRC < 1 THEN DO
+      ZMSG = 'Unit price must be a positive integer.' ; ITERATE
+    END
+    TOT = ZQTY * ZPRC
+    IF IS_S THEN DO
+      IF TOT > MONEY THEN DO
+        ZMSG = 'Total exceeds your credits.' ; ITERATE
+      END
+      WLOW = TRUNC(BP * 0.72)
+      IF ZPRC < WLOW THEN DO
+        ZMSG = "Too low! We'll scalp them to the Federation instead." ; RETURN
+      END
+      IF ZPRC < M_PRC THEN DO
+        IF HROUND >= 3 THEN DO
+          ZMSG = 'Deal collapsed! No sale.' ; RETURN
+        END
+        M_PRC = MAX(WLOW, TRUNC((M_PRC * 7 + ZPRC * 3) / 10))
+        ZPRC = M_PRC ; HROUND = HROUND + 1
+        ZMSG = 'Not quite... Counter-offer:' M_PRC 'cr/unit.' ; ITERATE
+      END
+      MONEY = MONEY - TOT
+      SELECT
+        WHEN PROD = 1 THEN DO ; PFOOD = PS - ZQTY ; FOOD = SC + ZQTY ; END
+        WHEN PROD = 2 THEN DO ; PEQUIP = PS - ZQTY ; EQUIP = SC + ZQTY ; END
+        OTHERWISE DO ; PMATL = PS - ZQTY ; MATL = SC + ZQTY ; END
+      END
+      CALL SAVE_TRADE
+      ZMSG = 'Bought' ZQTY CN 'for' TOT 'credits!' ; RETURN
+    END
+    ELSE DO
+      WHI = TRUNC(BP * 1.28)
+      IF ZPRC > WHI THEN DO
+        ZMSG = "Too high! We'll buy them from Orion Traders instead." ; RETURN
+      END
+      IF ZPRC > M_PRC THEN DO
+        IF HROUND >= 3 THEN DO
+          ZMSG = 'Deal collapsed! No purchase.' ; RETURN
+        END
+        M_PRC = MIN(WHI, TRUNC((M_PRC * 7 + ZPRC * 3) / 10))
+        ZPRC = M_PRC ; HROUND = HROUND + 1
+        ZMSG = 'Too steep... Counter-offer:' M_PRC 'cr/unit.' ; ITERATE
+      END
+      MONEY = MONEY + TOT
+      SELECT
+        WHEN PROD = 1 THEN DO ; PFOOD = PS + ZQTY ; FOOD = SC - ZQTY ; END
+        WHEN PROD = 2 THEN DO ; PEQUIP = PS + ZQTY ; EQUIP = SC - ZQTY ; END
+        OTHERWISE DO ; PMATL = PS + ZQTY ; MATL = SC - ZQTY ; END
+      END
+      CALL SAVE_TRADE
+      ZMSG = 'Sold' ZQTY CN 'for' TOT 'credits!' ; RETURN
+    END
+  END
+
+DO_CASINO:
+  ZMSG = ''
+  DO FOREVER
+    SQL = "SELECT MONEY FROM TRADER.PLAYERS WHERE USERID='"UID"'"
+    ADDRESS DSNREXX "EXECSQL PREPARE SC1 FROM :SQL"
+    ADDRESS DSNREXX "EXECSQL DECLARE CC1 CURSOR FOR SC1"
+    ADDRESS DSNREXX "EXECSQL OPEN CC1"
+    ADDRESS DSNREXX "EXECSQL FETCH CC1 INTO :MONEY"
+    ADDRESS DSNREXX "EXECSQL CLOSE CC1"
+    SMONEY = MONEY ; ZWAGER = '0'
+    ADDRESS ISPEXEC "DISPLAY PANEL(TRCASN)"
+    IF RC = 8 | MYPF = 'PF03' THEN RETURN
+    ZWAGER = STRIP(ZWAGER)
+    IF \DATATYPE(ZWAGER,'W') | ZWAGER <= 0 THEN DO
+      ZMSG = 'Enter a positive wager (or PF3 to walk away).' ; ITERATE
+    END
+    IF ZWAGER > MONEY THEN DO
+      ZMSG = "Mudd laughs: 'You're not that rich, friend!'" ; ITERATE
+    END
+    IF RANDOM(1, 2) = 1 THEN DO
+      MONEY = MONEY - ZWAGER
+      ZMSG = 'You lost' ZWAGER 'cr. Mudd pockets your wager...'
+    END
+    ELSE DO
+      MONEY = MONEY + ZWAGER
+      ZMSG = 'VICTORY! You won' ZWAGER 'cr! Mudd looks grim...'
+    END
+    SQL = "UPDATE TRADER.PLAYERS SET MONEY="MONEY" WHERE USERID='"UID"'"
+    ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
+    ADDRESS DSNREXX "EXECSQL COMMIT"
+  END

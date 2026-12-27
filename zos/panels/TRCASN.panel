@@ -1,0 +1,37 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+)BODY WIDTH(80) CMD()
+!--------------- HARRY MUDD'S SOL CASINO - KLIN ZHA SPINDLES ------------------
++
+@  Harcourt Fenton Mudd grins as he rattles the Klin Zha Spindles...
++
+!  Your Credits: ~SMONEY         +
++
++  Double or nothing (50/50 odds). Enter your wager:
++
++  Wager ===>_ZWAGER    +
++
++
++
++
++
++
++
++
++
++
++
++
+%  <ENTER> Toss Spindles     <PF3> Walk Away
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZWAGER
+)PROC
+  &MYPF = .PFKEY
+)END

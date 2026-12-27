@@ -1,0 +1,32 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+)BODY WIDTH(80) CMD()
+%---------------------- MVS TRADER (z/OS 3.1) - HELP --------------------------
++
+@ Movement:   1-9 (numpad) or M <sec>   |   A <sec|r c|bmk> Autopilot
++
+% Commands:   P / PORT   - Dock at Port (Quick-Sell, Quick-Buy, Haggle, Casino)
+%             L / LAND   - Land on Planet (Transfer, Prod, Take All, Invade)
+%             S / SCAN   - Long-Range Scanner (TBDISPL: S/M/G to move)
+%             A <dest>   - Hop-by-hop Autopilot (sector, row col, or bookmark)
+%             B / BANK   - Galactic Central Bank (Savings +2%, Loans +8%)
+%             SHIP       - Shipyard, Armor, Fighters, Mines, Genesis, Defenses
+%             GAL / NEWS / SCORES / BMK / PLANETS / TEAM / MAIL / INTEL <sec>
+%             GAMBLE     - Harry Mudd's Casino (Sol Starport, Sector 5)
+%             CLAIM      - Claim current system (outside Federation Safe Zone)
++
+! Stacking:   Chain commands with ;  (e.g. 6;P;QS;QB;Q;4)
+! Replay:     REPLAY <n> <reps> replays your last <n> commands.
+! Macros:     MACRO to manage saved Db2 macros; @<name> <reps> to run.
++
++ Mini-map:   @=Planet  P=Port  $=Lottery  B=BlackHole  *=Owned  .=Empty
++ Safe Zone:  Sol (Sector 5: Earth & Sol Starport) + Sectors 1-10 surrounds.
++
+% <PF3> Return to Game
+)INIT
+)PROC
+  &MYPF = .PFKEY
+)END

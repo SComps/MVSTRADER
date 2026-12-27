@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+%---------------------- GALACTIC NETWORK HUB (~UID     %)----------------------
++
+!  1. Galactic News & Wanderer Rumors
++  2. Hall of Fame / Trader Leaderboard (TBDISPL)
+@  3. Sector Bookmarks (save & autopilot by name: A <name>)
+%  4. My Planets (TBDISPL - line cmds A/G to autopilot)
+%  5. Corporation / Team (current Team: ~TEAM +)
+@  6. Subspace Comms (Read Mailbox / Send Player or Team Mail)
+!  7. Remote Port Intel (Query any undefended sector port)
++
++  Option (1-7): _ZSEL+       Param (Sector/Team/Bmk): _ZPARM               +
++
+^GL1                                                                          +
+^GL2                                                                          +
+^GL3                                                                          +
+^GL4                                                                          +
+^GL5                                                                          +
+^GL6                                                                          +
+^GL7                                                                          +
+^GL8                                                                          +
++
+%  <ENTER> Open     <PF3> Return to Ship Status
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZSEL
+)PROC
+  &MYPF = .PFKEY
+)END

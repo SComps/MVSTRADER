@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  } TYPE(OUTPUT) INTENS(HIGH) COLOR(RED)
+)BODY WIDTH(80) CMD()
+$--------------- PLANETARY DEFENSE ALERT - ~PLNNAME                  $--------
++
+!  Planet Owner:    ~POWN    +
+$  Planet Fighters: }PFIGHT      +
++
++  Your Fighters:   ~SFIGHT      +
+@  Your Nukes:      ~SNUKES +
++
+%  Hostile orbital defenses block your landing approach!
++
++  Action (F=Fighter Assault, N=Fire Nuke, R=Retreat): _ZACT+
++
++
++
++
++
++
++
++
++
++
+%  <ENTER> Execute     <PF3> Retreat
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZACT
+)PROC
+  &MYPF = .PFKEY
+)END

@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+!--------------- SUBSPACE MAILBOX & SHIP-TO-SHIP COMMS (~UID     %)-----------
+@  Incoming Transmissions (cleared on exit):
+^ML1                                                                          +
+^ML2                                                                          +
+^ML3                                                                          +
+^ML4                                                                          +
+^ML5                                                                          +
+^ML6                                                                          +
+^ML7                                                                          +
+^ML8                                                                          +
+^ML9                                                                          +
+^ML10                                                                         +
+@------------------------------------------------------------------------------
++  Send Subspace Message (leave blank to just clear mailbox & return):
++  To (USERID or TEAM): _ZTO     +
++  Message: _ZMTXT                                                            +
++
++
++
++
++
+%  <ENTER> Transmit / Continue     <PF3> Return
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZTO
+)PROC
+  &MYPF = .PFKEY
+)END

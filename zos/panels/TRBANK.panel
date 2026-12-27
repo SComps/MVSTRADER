@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+%---------------------- GALACTIC CENTRAL BANK (~UID     %)---------------------
++
+!  Ship Credits:   ~SMONEY         +      @Credit Score: ~BCRED + (100-850)
++  Savings (+2%):  ~BSAV           +      @Max Loan:     ~BMAXL          +
+$  Active Loan:    ~BLOAN          +      @Loan Ticks:   ~BTICK + (+8%/tick)
++
+%  1. Deposit to Savings          (safe from combat, earns +2% per tick)
+%  2. Withdraw from Savings
+%  3. Take Out Loan               (compounding +8% per tick; >20 = Bounty!)
+%  4. Pay Back Loan               (enter amount, or leave blank for FULL)
++
++  Option (1-4): _ZSEL+       Amount: _ZAMT          +
++
++
++
++
++
++
++
++
++
+%  <ENTER> Execute     <PF3> Return to Ship Status
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZSEL
+)PROC
+  &MYPF = .PFKEY
+)END

@@ -1,0 +1,21 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+  { TYPE(OUTPUT) INTENS(LOW)  COLOR(TURQ)
+)BODY WIDTH(80)
+%------------------- LONG-RANGE SECTOR SCANNER (TRADER) -----------------------
+%Command ===>_ZCMD                                            +Scroll ===>_AMT +
+@Line cmds: S/M/G = Move to adjacent sector   |   PF3 = Return
+%Sel Sector   Row  Col  Port                 Planet               Hazard/Own
+)MODEL
+_Z  +~TSEC   +^TR +^TC +~TPRT               +^TPLN               +{THAZ       +
+)INIT
+  .ZVARS = '(TSEL)'
+  &AMT   = CSR
+)PROC
+)END

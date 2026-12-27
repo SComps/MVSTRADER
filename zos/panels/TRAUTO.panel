@@ -1,0 +1,37 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+)BODY WIDTH(80) CMD()
+%---------------------- UNIVERSAL GUIDANCE - AUTOPILOT ------------------------
++
+!  Current location: Sector ~SECINFO                        +
++
++  Enter destination sector (1-122500), "row col" (1-350), or Bookmark name:
++
++  Destination ===>_ZDEST                 +
++
+@  Autopilot flies hop-by-hop and disengages automatically if a Black Hole,
+@  hostile sector defense, or enemy ship is detected.
++
++
++
++
++
++
++
++
++
++
++
+%  <ENTER> Plot Course     <PF3> Cancel
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZDEST
+)PROC
+  &MYPF = .PFKEY
+)END

@@ -1,0 +1,39 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+  { TYPE(OUTPUT) INTENS(LOW)  COLOR(TURQ)
+)BODY WIDTH(80) CMD()
+%--------------- SHIPYARD & TACTICAL SYSTEMS (~SHNAME                %)-------
+!  Hull: ~SHCLASS             +            !Credits: ~SMONEY         +
+%  Holds: ^SHOLDS       +  Fighters: ^SFIGHT          +  Armor: {SARMOR     +
++  Mines: ~SMINES +  Genesis: ~SGENDV +  Nukes: ~SNUKES +  Boots: ~SBOOTS +
++
+%  1. Upgrade Hull (1=Scout 100k, 2=Freighter 250k, 3=Corv 450k, 4=Dread 1.2M)
+%  2. Buy Fighters (5 cr) / Mines (250 cr) / Armor (100 cr)
+%  3. Buy Special: 1=Genesis (25k) / 2=Nuke (15k) / 3=Warp Boot (5k)
+@  4. Launch Genesis Device (create new planet in current sector)
+@  5. Deploy/Recall Sector Defenses (Fighters & Mines in current sector)
+%  6. Rename Ship
++
++  Option (1-6): _ZSEL+    Sub-choice / Qty: _ZQTY      +
++  Extra Param:  _ZPARM                         +
++  (Opt 2: F/M/A in Extra | Opt 4/6: Name in Extra | Opt 5: +F/-F, M in Extra)
++
++
++
++
++
++
+%  <ENTER> Execute     <PF3> Return to Ship Status
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZSEL
+)PROC
+  &MYPF = .PFKEY
+)END

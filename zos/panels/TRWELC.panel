@@ -1,0 +1,37 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+%---------------------- WELCOME TO MVS TRADER (z/OS 3.1) ----------------------
++
+@  Welcome to MVS Trader for z/OS 3.1 (Native ISPF + Db2 13)!
++
+!  Register your new Trader profile below:
++
++  TSO Userid:  ~UID     +
++  Player Name: _ZPLNAME                       +
++  Ship Name:   _ZSHNAME                       +
++
++  Your new ship starts with 100 cargo holds, 10,000 fighters, 50 armor,
++  and 50,000 credits in Sector 5 (Sol / Earth - Federation Safe Zone).
++
+@  Open source space trading & strategy game by ScottJ (title by Keldin).
+@  Shout out to the Mainframe Enthusiasts Discord community!
++
++
++
++
++
+%  <ENTER> Register & Begin     <PF3> Cancel & Exit
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZPLNAME
+)PROC
+  &MYPF = .PFKEY
+)END

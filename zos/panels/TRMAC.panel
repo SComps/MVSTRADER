@@ -1,0 +1,37 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+%--------------- SAVED MACROS (RUN WITH "@NAME <REPS>") ----------------------
+%  Name      Steps
+^MC1                                                                          +
+^MC2                                                                          +
+^MC3                                                                          +
+^MC4                                                                          +
+^MC5                                                                          +
+^MC6                                                                          +
+^MC7                                                                          +
+^MC8                                                                          +
+^MC9                                                                          +
+^MC10                                                                         +
+@------------------------------------------------------------------------------
++  Action (R=Run, S=Save, D=Delete, G=Grab Recent): _ZACT+   Reps: _ZREP+
++  Macro Name (1-8): _ZMN     +
++  Steps (;-sep): _ZMST                                                       +
++
++
++
++
+%  <ENTER> Execute     <PF3> Return to Ship Status
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZACT
+)PROC
+  &MYPF = .PFKEY
+)END

@@ -1,0 +1,39 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+  { TYPE(OUTPUT) INTENS(LOW)  COLOR(TURQ)
+)BODY WIDTH(80) CMD()
+%--------------- PORT TRADING TERMINAL - ~PRTNAME                      %-------
++
+%  Commodity       Port Stock     Market          Mkt Price    On Ship
++
++  1. Food         ~PFOOD     +   {FMODE       +  ~EFF_F   +   ^SFOOD   +
++  2. Equipment    ~PEQUIP    +   {EMODE       +  ~EFF_E   +   ^SEQUIP  +
++  3. Material     ~PMATL     +   {MMODE       +  ~EFF_M   +   ^SMATL   +
++
+!  Ship Credits: ~SMONEY         +
+!  Free Holds:   ~SFREE          +
++
++  Select action (1-3 Trade/Haggle, S Auto-Sell, B Auto-Buy, K Bank, C Casino):
++  Choice ===>_ZSEL+
++
+@  Shortcuts:
+%    1 / 2 / 3  - Open 3-Round Trade / Haggle screen
+%    S          - Auto-Sell ALL cargo this port is buying
+%    B          - Auto-Buy MAX holds of what this port is selling
+%    K          - Galactic Central Bank (Savings / Loans)
+%    {CASLINE                                                                 +
++
+%  <ENTER> Execute     <PF3> Undock
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZSEL
+)PROC
+  &MYPF = .PFKEY
+)END

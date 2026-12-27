@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+%--------------- ~ACTLBL                                               %-------
++
+%  Port Offer:     ~OFFERLINE                                                 +
+%  Max Available:  ~MAXQTY   + units
+!  Ship Credits:   ~SMONEY         +
++
+@  ~THINT                                                                     +
++
++  Quantity:       _ZQTY     +
++  Unit Price:     _ZPRC     +
++
++
++
++
++
++
++
++
++
++
++
+%  <ENTER> Make Offer / Execute Trade     <PF3> Back to Port Menu
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZPRC
+)PROC
+  &MYPF = .PFKEY
+)END

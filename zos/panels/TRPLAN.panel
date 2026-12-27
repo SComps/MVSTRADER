@@ -1,0 +1,38 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+  { TYPE(OUTPUT) INTENS(LOW)  COLOR(TURQ)
+)BODY WIDTH(80) CMD()
+%--------------- PLANETARY CONTROL - ~PLNNAME                       %---------
+!  Owner: ~POWN    +     @Defense: {PPOST          +   %Free Holds: ^SFREE    +
++
+%  Resource              On Planet        On Ship       Prod/Tick
++
++  1. Food               ~PFOOD       +   ^SFOOD       + {PRF  +
++  2. Equipment          ~PEQUIP      +   ^SEQUIP      + {PRE  +
++  3. Material           ~PMATL       +   ^SMATL       + {PRM  +
++  4. Credits (Bank)     ~PMONEY      +   ^SMONEY      +
++  5. Fighters           ~PFIGHT      +   ^SFIGHT      +
++  6. Mines              ~PMINES      +   ^SMINES      +
++  7. Genesis Devices    ~PGENDV      +   ^SGENDV      +
++
++  Action ===>_ZSEL+  (1-7 Transfer | T=Take | L=Leave | Amt: _ZAMT        +)
++  Mode: _ZACT+  (for 1-7: T=Take to ship, L=Leave on planet; blank=MAX)
++
+@  Planet Commands (enter in Action):
+%    C = Claim/Rename   H = Upgrade Holds   D = Defense Posture
+%    I = Invest Prod    A = Take All Cargo  X = Destroy Planet
++
+%  <ENTER> Execute     <PF3> Liftoff
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZSEL
+)PROC
+  &MYPF = .PFKEY
+)END
