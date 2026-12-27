@@ -1,0 +1,735 @@
+/* REXX */
+/* ================================================================ */
+/* TRADER EXEC - MVS TRADER FOR VM/370 CE (MULTI-USER CMS + FSIO)   */
+/*                                                                  */
+/* Usage:                                                           */
+/*   TRADER                 (auto-detects TRDRSRV, shows title)     */
+/*   TRADER NOTITLE         (skip Keldin's startup title screen)    */
+/*   TRADER LOCAL           (force local A-disk single-user mode)   */
+/*   TRADER LOCAL NOTITLE   (local mode, skip title screen)         */
+/* ================================================================ */
+PARSE UPPER ARG ARGS
+SHOWTITLE = 1 ; FORCE_LOCAL = 0 ; UID = ''
+DO I = 1 TO WORDS(ARGS)
+  W = WORD(ARGS, I)
+  IF W = 'NOTITLE' THEN SHOWTITLE = 0
+  ELSE IF W = 'LOCAL' THEN FORCE_LOCAL = 1
+  ELSE IF UID = '' THEN UID = LEFT(W, 8)
+END
+
+IF UID = '' THEN DO
+  ADDRESS COMMAND 'IDENTIFY (STACK LIFO'
+  PULL UID .
+END
+UID = STRIP(TRANSLATE(UID))
+
+/* Detect multi-user TRDRSRV service VM (or fall back to LOCAL A-disk) */
+TRMODE = 'LOCAL' ; TRSRV = 'TRDRSRV' ; TRDISK = 'A'
+IF FORCE_LOCAL = 0 THEN DO
+  ADDRESS COMMAND 'MAKEBUF'
+  ADDRESS COMMAND 'CP QUERY USER' TRSRV '(STACK'
+  QRC = RC
+  ADDRESS COMMAND 'DROPBUF'
+  IF QRC = 0 THEN TRMODE = 'SERVER'
+END
+CALL TRENV 'SET', 'TRMODE', TRMODE
+CALL TRENV 'SET', 'TRSRV',  TRSRV
+CALL TRENV 'SET', 'TRDISK', TRDISK
+CALL TRENV 'SET', 'UID',    UID
+CALL TRENV 'SET', 'ZMSG',   ''
+CALL TRENV 'SET', 'AUTO_DEST', ''
+
+/* Load World Control (grid size) */
+CTL = TRIO('GETCTL')
+IF CTL = 'NOTFOUND' THEN DO
+  SAY 'MVS TRADER: Universe not initialized! Run UNIINIT first.'
+  EXIT 12
+END
+PARSE VAR CTL . MAXR MAXC TICK WAND MKT CABAL
+MAXSEC = MAXR * MAXC
+CALL TRENV 'SET', 'MAXR', MAXR
+CALL TRENV 'SET', 'MAXC', MAXC
+
+/* Initialize VM/370 CE native 3270 Full-Screen package */
+CALL FSVARS
+ADDRESS COMMAND 'SET CMSTYPE HT'
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+IS_MOD4 = (ROWS >= 38)
+
+IF SHOWTITLE = 1 THEN DO
+  IF TRTITLE() = 8 THEN DO
+    CALL FSEND ; ADDRESS COMMAND 'SET CMSTYPE RT' ; EXIT 0
+  END
+END
+
+/* Load or Register Player */
+IF LOAD_PLAYER() <> 0 THEN DO
+  IF REGISTER_PLAYER() <> 0 THEN DO
+    CALL FSEND ; ADDRESS COMMAND 'SET CMSTYPE RT' ; EXIT 0
+  END
+END
+
+/* Check Offline Subspace Mailbox at Logon */
+CALL TRGALAXY 'MAILONLY'
+
+MACQ.0 = 0 ; MACQ_POS = 1 ; HIST.0 = 0
+LEAVING = 0 ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; TURN_CNT = 0
+
+/* Main Game Loop */
+DO WHILE LEAVING = 0
+  IF DIRTY_PLY = 1 THEN DO
+    IF LOAD_PLAYER() <> 0 THEN LEAVE
+    DIRTY_PLY = 0
+  END
+  CALL LOAD_SECTOR_AND_MAP CURSEC
+  IF \IS_SAFE(CURSEC) THEN DO
+    IF HAS_HDEF = 1 | SHP9.CURSEC = 1 THEN DO
+      CALL TRCOMBAT UID, CURSEC, MAXR, MAXC
+      IF LOAD_PLAYER() <> 0 THEN LEAVE
+      CALL LOAD_SECTOR_AND_MAP CURSEC
+      MOD4_DIRTY = 1
+    END
+    IF BLACKHOLE = '1' | LOTTERY = '1' THEN DO
+      CALL CHECK_HAZARD
+      CALL LOAD_SECTOR_AND_MAP CURSEC
+      MOD4_DIRTY = 1
+    END
+  END
+  CALL SHOW_STATUS
+  TURN_CNT = TURN_CNT + 1
+  IF TURN_CNT // 10 = 0 THEN MOD4_DIRTY = 1
+END
+
+CALL FSEND
+ADDRESS COMMAND 'SET CMSTYPE RT'
+SAY 'Thanks for playing MVS Trader on VM/370 CE ('TRMODE' mode)!'
+EXIT 0
+
+LOAD_PLAYER:
+  PR = TRIO('GETPLY' UID)
+  IF PR = 'NOTFOUND' THEN RETURN 4
+  PARSE VAR PR PHEAD '|' PNAME '|' SHNAME
+  PARSE VAR PHEAD PU PN TEAM SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS CURSEC
+  PNAME = STRIP(PNAME) ; SHNAME = STRIP(SHNAME)
+  RETURN 0
+
+SAVE_PLAYER:
+  CALL TRIO 'PUTPLY' UID 'N' TEAM SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS CURSEC '|'PNAME'|'SHNAME
+  RETURN
+
+REGISTER_PLAYER:
+  ZPLNAME = UID ; ZSHNAME = 'Starship VM/370' ; ZMSG = ''
+  DO FOREVER
+    CALL FSRESET
+    CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+      '----------------- WELCOME TO MVS TRADER (VM/370 CE) -----------------'
+    CALL FSDATA P, TURQUOISE, NORMAL, 3, 3, 72, ,
+      'New Captain Registration - You start in Sol (Sector 5) with 50,000 cr!'
+    CALL FSDATA P, GREEN, NORMAL, 6, 3, 16, 'Captain Name:'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 6, 20, 24, ZPLNAME, 'ZPLNAME'
+    CALL FSDATA P, GREEN, NORMAL, 8, 3, 16, 'Ship Name:'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 8, 20, 24, ZSHNAME, 'ZSHNAME'
+    CALL FSDATA PH, WHITE, NORMAL, 22, 3, 50, ,
+      '<ENTER> Register & Launch     <PF3> Cancel'
+    CALL FSDATA PH, RED, NORMAL, 23, 3, 75, ZMSG
+    CALL FSCURSOR 6, 20
+    CALL FSEWRITE UNLOCK
+    IF AID = 'PF3' | AID = 'PF15' THEN RETURN 8
+    ZPLNAME = STRIP(ZPLNAME) ; ZSHNAME = STRIP(ZSHNAME)
+    IF ZPLNAME = '' | ZSHNAME = '' THEN DO
+      ZMSG = 'Captain name and Ship name cannot be blank.' ; ITERATE
+    END
+    CALL TRIO 'PUTPLY' UID ,
+      'N 0 0 100 0 0 0 50000 10000 50 0 0 0 0 5 |' || ,
+      LEFT(ZPLNAME,24) || '|' || LEFT(ZSHNAME,24)
+    RETURN LOAD_PLAYER()
+  END
+
+LOAD_SECTOR_AND_MAP:
+  ARG S_ID
+  ROW = TRUNC((S_ID - 1) / MAXC) + 1 ; COL = ((S_ID - 1) // MAXC) + 1
+  SYSNAME = 'Uncharted Space' ; SOWNER = '-' ; BLACKHOLE = '0' ; LOTTERY = '0'
+  PRTNAME = 'NO PORT' ; HAS_PORT = 0 ; PL1 = '' ; PL2 = '' ; PL3 = ''
+  PLNNAME = 'No planet' ; HAS_PLAN = 0 ; HAS_HDEF = 0
+  DROP CELL. SHP9. ; CELL. = '  .  ' ; SHP9. = 0
+
+  /* Single-pass load of ports & planets in the 3x3 box (9x faster!) */
+  DROP PRT9. PLN9. ; PRT9. = '' ; PLN9. = ''
+  R1 = MAX(1, ROW - 1) ; R2 = MIN(MAXR, ROW + 1)
+  C1 = MAX(1, COL - 1) ; C2 = MIN(MAXC, COL + 1)
+  ALLPT = TRIO('ALLPRT') ; REM = ALLPT
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO
+      REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+    END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PS9 = WORD(REC, 1)
+    PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
+    IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PRT9.PS9 = REC
+  END
+  ALLPL = TRIO('ALLPLN') ; REM = ALLPL
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO
+      REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+    END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PS9 = WORD(REC, 1)
+    PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
+    IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PLN9.PS9 = REC
+  END
+
+  /* Scan ships for '!' indicator on 3x3 minimap */
+  ALLP = TRIO('ALLPLY') ; REM = ALLP
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC EHEAD '|' .
+    EU = WORD(EHEAD, 1) ; EFG = WORD(EHEAD, 10) ; ESC = WORD(EHEAD, 16)
+    IF EU <> UID & EFG > 0 THEN DO
+      ER = TRUNC((ESC-1)/MAXC)+1 ; EC = ((ESC-1)//MAXC)+1
+      IF ER >= R1 & ER <= R2 & EC >= C1 & EC <= C2 THEN SHP9.ESC = 1
+    END
+  END
+
+  /* Load 3x3 neighborhood sectors */
+  DO MR = R1 TO R2
+    DO MC = C1 TO C2
+      SID9 = ((MR - 1) * MAXC) + MC
+      DR = MR - ROW + 2 ; DC = MC - COL + 2
+      SR9 = TRIO('GETSEC' SID9)
+      IF SR9 = 'NOTFOUND' THEN ITERATE
+      PARSE VAR SR9 SHEAD '|' MSN
+      PARSE VAR SHEAD . . . MO MB ML
+      PR9 = PRT9.SID9 ; PL9 = PLN9.SID9
+      SYM = ''
+      IF PL9 <> '' THEN SYM = SYM || '@'
+      IF PR9 <> '' THEN SYM = SYM || 'P'
+      IF SHP9.SID9 = 1     THEN SYM = SYM || '!'
+      IF ML = '1'          THEN SYM = SYM || '$'
+      IF MB = '1'          THEN SYM = SYM || 'B'
+      IF MO = UID          THEN SYM = SYM || '*'
+      IF SYM = ''          THEN SYM = '.'
+      CELL.DR.DC = CENTER(STRIP(LEFT(SYM, 5)), 5)
+
+      IF SID9 = S_ID THEN DO
+        SYSNAME = STRIP(MSN) ; SOWNER = MO ; BLACKHOLE = MB ; LOTTERY = ML
+        IF PR9 <> '' THEN DO
+          HAS_PORT = 1
+          PARSE VAR PR9 P9H '|' PRTNAME
+          PARSE VAR P9H . . MFQ . MEQ . MMQ .
+          SF = (MFQ >= MEQ & MFQ >= MMQ)
+          SE = (MEQ > MFQ & MEQ >= MMQ)
+          SM = (MMQ > MFQ & MMQ > MEQ)
+          IF SF THEN PL1 = '     Food:' RIGHT(MFQ,8) '(Selling)'
+          ELSE       PL1 = '     Food:' RIGHT(MFQ,8) '(Buying)'
+          IF SE THEN PL2 = 'Equipment:' RIGHT(MEQ,8) '(Selling)'
+          ELSE       PL2 = 'Equipment:' RIGHT(MEQ,8) '(Buying)'
+          IF SM THEN PL3 = ' Material:' RIGHT(MMQ,8) '(Selling)'
+          ELSE       PL3 = ' Material:' RIGHT(MMQ,8) '(Buying)'
+        END
+        IF PL9 <> '' THEN DO
+          HAS_PLAN = 1 ; PARSE VAR PL9 . '|' PLNNAME
+          PLNNAME = STRIP(PLNNAME)
+        END
+        DF9 = TRIO('GETDEF' SID9)
+        IF DF9 <> 'NOTFOUND' THEN DO
+          PARSE VAR DF9 . MDO MDP MDF .
+          IF MDF > 0 & MDO <> '-' & MDO <> UID & (MDP = '3' | MDP = '4') ,
+            THEN HAS_HDEF = 1
+        END
+      END
+    END
+  END
+  CELL.2.2 = ' *** '
+  IF ROW = 1    THEN DO ; CELL.1.1=' XXX '; CELL.1.2=' XXX '
+  CELL.1.3=' XXX ' ; END
+  IF ROW = MAXR THEN DO ; CELL.3.1=' XXX '; CELL.3.2=' XXX '
+  CELL.3.3=' XXX ' ; END
+  IF COL = 1    THEN DO ; CELL.1.1=' XXX '; CELL.2.1=' XXX '
+  CELL.3.1=' XXX ' ; END
+  IF COL = MAXC THEN DO ; CELL.1.3=' XXX '; CELL.2.3=' XXX '
+  CELL.3.3=' XXX ' ; END
+  M1 = ':-----:-----:-----.'
+  M2 = ':'CELL.1.1':'CELL.1.2':'CELL.1.3':'
+  M3 = ':-----:-----:-----.'
+  M4 = ':'CELL.2.1':'CELL.2.2':'CELL.2.3':'
+  M5 = ':-----:-----:-----.'
+  M6 = ':'CELL.3.1':'CELL.3.2':'CELL.3.3':'
+  M7 = ':-----:-----:-----.'
+  RETURN
+
+CHECK_HAZARD:
+  IF IS_SAFE(CURSEC) THEN RETURN
+  IF BLACKHOLE = '1' THEN DO
+    CURSEC = ((RANDOM(1, MAXR)-1)*MAXC) + RANDOM(1, MAXC)
+    CALL SAVE_PLAYER
+    CALL SETMSG 'Black Hole! Pulled through wormhole to Sector' CURSEC'!'
+  END
+  IF LOTTERY = '1' THEN DO
+    PRIZE = RANDOM(5000, 25000) ; MONEY = MONEY + PRIZE ; CALL SAVE_PLAYER
+    CALL TRIO 'PUTSEC' CURSEC CURSEC ROW COL SOWNER BLACKHOLE '0|'SYSNAME
+    CALL TRIO 'ADDNWS' LEFT(TIME(),5) PNAME 'won' PRIZE ,
+      'cr in the Galactic Lottery!'
+    CALL SETMSG 'JACKPOT! You won' PRIZE 'credits in the Galactic Lottery!'
+  END
+  RETURN
+
+LOAD_MOD4:
+  DO I = 1 TO 6 ; NW.I = '' ; END
+  DO I = 1 TO 4 ; BK.I = '' ; END
+  NWS = TRIO('GETNWS') ; DROP ARR. ; ARR.0 = 0 ; REM = NWS
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; K = ARR.0 + 1 ; ARR.K = LEFT(REM, P2-1)
+    ARR.0 = K ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; K = ARR.0 + 1 ; ARR.K = REM ; ARR.0 = K ; REM = '' ; END
+  END
+  NI = 0
+  DO I = ARR.0 TO MAX(1, ARR.0 - 5) BY -1
+    NI = NI + 1 ; NW.NI = LEFT(ARR.I, 76)
+  END
+  BMKS = TRIO('GETBMK' UID) ; BI = 0 ; REM = BMKS
+  DO WHILE REM <> '' & BI < 4
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC KEY BSEC BNOTE ; PARSE VAR KEY . ':' BNM
+    BI = BI + 1 ; BK.BI = LEFT(BNM, 9) 'Sec' RIGHT(BSEC, 6) BNOTE
+  END
+  IF BI = 0 THEN BK.1 = '(Use GAL -> 3 to save sector bookmarks)'
+  RETURN
+
+SHOW_STATUS:
+  ZMSG = TRENV('GET', 'ZMSG')
+  SECINFO = CURSEC '('ROW','COL')'
+  IF IS_SAFE(CURSEC) THEN SYSINFO = LEFT(SYSNAME '(SAFE)', 28)
+  ELSE SYSINFO = LEFT(SYSNAME, 28)
+  FREEH = MAX(0, HOLDS - (FOOD + EQUIP + MATL))
+  IF FREEH = 0 THEN HOLDSTR = HOLDS '(FULL)'
+  ELSE HOLDSTR = HOLDS '(Free:' FREEH')'
+  EXITS = GET_EXITS()
+
+  IF IS_MOD4 & MOD4_DIRTY = 1 THEN DO ; CALL LOAD_MOD4 ; MOD4_DIRTY = 0 ; END
+
+  ZRET = ''
+  IF MACQ_POS <= MACQ.0 THEN DO
+    ZRET = MACQ.MACQ_POS ; MACQ_POS = MACQ_POS + 1 ; AID = 'ENTER'
+  END
+  ELSE DO
+    CALL FSRESET
+    CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+      '--------------- SHIP STATUS ('LEFT(SHNAME, 28)') ---------------'
+    CALL FSDATA PH, WHITE, NORMAL, 2, 1, 13, 'COMMAND ===>'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 2, 15, 62, '', 'ZRET'
+    CALL FSDATA P, GREEN, NORMAL, 3, 1, 36, 'Player: ' LEFT(PNAME, 22)
+    CALL FSDATA P, GREEN, NORMAL, 3, 41, 36, 'Ship: ' LEFT(SHNAME, 26)
+    CALL FSDATA P, GREEN, NORMAL, 4, 1, 36, ' Money: ' LEFT(MONEY, 16)
+    CALL FSDATA P, GREEN, NORMAL, 4, 41, 36, 'Sect: ' LEFT(SECINFO, 26)
+    CALL FSDATA P, GREEN, NORMAL, 5, 1, 36, ' Holds: ' LEFT(HOLDSTR, 22)
+    CALL FSDATA P, TURQUOISE, NORMAL, 5, 41, 36, 'Syst: ' SYSINFO
+
+    CALL FSDATA P, GREEN, NORMAL,  6, 1, 28, '      Food: ' FOOD
+    CALL FSDATA P, GREEN, NORMAL,  7, 1, 28, ' Equipment: ' EQUIP
+    CALL FSDATA PH, WHITE, NORMAL, 7, 42, 20, '   7     8     9'
+    CALL FSDATA P, GREEN, NORMAL,  8, 1, 28, '  Material: ' MATL
+    CALL FSDATA P, TURQUOISE, NORMAL,  8, 42, 22, M1
+    CALL FSDATA P, TURQUOISE, NORMAL,  9, 42, 22, M2
+    CALL FSDATA P, GREEN, NORMAL, 10, 1, 28, '  Fighters: ' FIGHTERS
+    CALL FSDATA P, TURQUOISE, NORMAL, 10, 42, 22, M3
+    CALL FSDATA P, GREEN, NORMAL, 11, 1, 28, '     Mines: ' MINES
+    CALL FSDATA PH, WHITE, NORMAL, 11, 40, 1, '4'
+    CALL FSDATA P, TURQUOISE, NORMAL, 11, 42, 22, M4
+    CALL FSDATA PH, WHITE, NORMAL, 11, 65, 1, '6'
+    CALL FSDATA P, GREEN, NORMAL, 12, 1, 28, '   Genesis: ' GENDEV
+    CALL FSDATA P, TURQUOISE, NORMAL, 12, 42, 22, M5
+    CALL FSDATA P, GREEN, NORMAL, 13, 1, 28, '     Nukes: ' NUKES
+    CALL FSDATA P, TURQUOISE, NORMAL, 13, 42, 22, M6
+    CALL FSDATA P, GREEN, NORMAL, 14, 1, 28, '     Boots: ' BOOTS
+    CALL FSDATA P, TURQUOISE, NORMAL, 14, 42, 22, M7
+    CALL FSDATA P, GREEN, NORMAL, 15, 1, 28, '     Armor: ' ARMOR
+    CALL FSDATA PH, WHITE, NORMAL, 15, 42, 20, '   1     2     3'
+
+    CALL FSDATA PH, RED,   NORMAL, 16, 1, 20, 'PORT REPORT'
+    CALL FSDATA P,  WHITE, NORMAL, 16, 39, 39, ,
+      '@:Plnt P:Port !:Ship $:Lot B:BH *:Own'
+    CALL FSDATA P,  WHITE, NORMAL, 17, 1, 36, PL1
+    CALL FSDATA P,  GREEN, NORMAL, 17, 41, 36, 'PORT:   ' LEFT(PRTNAME, 24)
+    CALL FSDATA P,  WHITE, NORMAL, 18, 1, 36, PL2
+    CALL FSDATA PH, RED,   NORMAL, 18, 41, 36, 'PLANET: ' LEFT(PLNNAME, 24)
+    CALL FSDATA P,  WHITE, NORMAL, 19, 1, 36, PL3
+    CALL FSDATA P,  GREEN, NORMAL, 20, 1, 76, 'Trading lanes: ' EXITS
+    CALL FSDATA P, TURQUOISE, NORMAL, 21, 1, 78, ,
+      '1-9:Mv P:Prt QS/QB L:Pln S:Scn A:Aut B:Bnk SHIP GAL FIND RADAR WHO PF1'
+    CALL FSDATA PH, RED, NORMAL, 22, 1, 78, ZMSG
+
+    IF IS_MOD4 THEN DO
+      CALL FSDATA P, TURQUOISE, NORMAL, 24, 1, 78, COPIES('-', 78)
+      CALL FSDATA PH, YELLOW, NORMAL, 25, 1, 78, ,
+        'GALACTIC NEWS FEED                     Hull:' ,
+          LEFT(HULL_NAME(SHIP),18) 'Tm:' TEAM
+      DO NI = 1 TO 6
+        CALL FSDATA P, WHITE, NORMAL, 25 + NI, 1, 76, NW.NI
+      END
+      CALL FSDATA P, GREEN, NORMAL, 33, 1, 30, 'BOOKMARKS (A <name>):'
+      DO BI = 1 TO 4
+        CALL FSDATA P, TURQUOISE, NORMAL, 33 + BI, 1, 76, BK.BI
+      END
+    END
+
+    CALL FSCURSOR 2, 15
+    CALL FSEWRITE UNLOCK
+    CALL TRENV 'SET', 'ZMSG', ''
+  END
+
+  IF AID = 'PF3' | AID = 'PF15' THEN DO ; LEAVING = 1 ; RETURN ; END
+  IF AID = 'PF1' | AID = 'PF13' THEN DO ; CALL SHOW_HELP ; RETURN ; END
+
+  ZRET = STRIP(TRANSLATE(ZRET))
+  IF ZRET = '' THEN RETURN
+  IF POS(';', ZRET) > 0 THEN DO ; CALL PUSH_STACK ZRET, 1 ; RETURN ; END
+  IF LEFT(ZRET, 1) = '@' THEN DO
+    PARSE VALUE SUBSTR(ZRET, 2) WITH MN MR ; CALL RUN_MACRO MN, MR ; RETURN
+  END
+  W1 = WORD(ZRET, 1)
+  IF W1 <> 'REPLAY' & W1 <> 'MACRO' THEN CALL REC_HIST ZRET
+
+  SELECT
+    WHEN ZRET = '1' THEN ZRET = 'M' GET_RC(ROW+1, COL-1)
+    WHEN ZRET = '2' THEN ZRET = 'M' GET_RC(ROW+1, COL)
+    WHEN ZRET = '3' THEN ZRET = 'M' GET_RC(ROW+1, COL+1)
+    WHEN ZRET = '4' THEN ZRET = 'M' GET_RC(ROW,   COL-1)
+    WHEN ZRET = '6' THEN ZRET = 'M' GET_RC(ROW,   COL+1)
+    WHEN ZRET = '7' THEN ZRET = 'M' GET_RC(ROW-1, COL-1)
+    WHEN ZRET = '8' THEN ZRET = 'M' GET_RC(ROW-1, COL)
+    WHEN ZRET = '9' THEN ZRET = 'M' GET_RC(ROW-1, COL+1)
+    OTHERWISE NOP
+  END
+
+  PARSE VAR ZRET COMM OPT
+  SELECT
+    WHEN COMM = 'Q' | COMM = 'QUIT' THEN LEAVING = 1
+    WHEN COMM = 'M' THEN CALL DO_MOVE OPT
+    WHEN COMM = 'P' | COMM = 'PORT' THEN DO
+      IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
+      ELSE DO ; CALL TRPORT UID, CURSEC ; DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; END
+    END
+    WHEN COMM = 'QS' THEN DO
+      IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
+      ELSE DO ; CALL TRPORT UID, CURSEC, 'QS' ; DIRTY_PLY = 1 ; END
+    END
+    WHEN COMM = 'QB' THEN DO
+      IF HAS_PORT = 0 THEN CALL SETMSG 'There is no port in this sector.'
+      ELSE DO ; CALL TRPORT UID, CURSEC, 'QB' ; DIRTY_PLY = 1 ; END
+    END
+    WHEN COMM = 'L' | COMM = 'LAND' THEN DO
+      IF HAS_PLAN = 0 THEN CALL SETMSG 'There is no planet in this sector.'
+      ELSE DO ; CALL TRPLANET UID, CURSEC, MAXC ; DIRTY_PLY = 1
+      MOD4_DIRTY = 1 ; END
+    END
+    WHEN COMM = 'S' | COMM = 'SCAN' THEN CALL DO_SCANNER
+    WHEN COMM = 'A' | COMM = 'AUTO' THEN CALL DO_AUTOPILOT OPT
+    WHEN COMM = 'B' | COMM = 'BANK' THEN DO ; CALL TRBANK UID
+    DIRTY_PLY = 1 ; END
+    WHEN COMM = 'SHIP' THEN DO ; CALL TRSHIP UID, CURSEC, MAXC
+    DIRTY_PLY = 1 ; END
+    WHEN COMM = 'GAL' | COMM = 'GALAXY' THEN DO ; CALL TRGALAXY ''
+    DIRTY_PLY = 1 ; MOD4_DIRTY = 1 ; END
+    WHEN COMM = 'FIND' | COMM = 'ROUTES' THEN CALL TRGALAXY 'FIND' OPT
+    WHEN COMM = 'RADAR' | COMM = 'HUNT' THEN CALL TRGALAXY 'RADAR'
+    WHEN COMM = 'WHO' THEN CALL TRGALAXY 'WHO'
+    WHEN COMM = 'NEWS' THEN DO ; CALL TRGALAXY 'NEWS' ; MOD4_DIRTY = 1 ; END
+    WHEN COMM = 'SCORES' | COMM = 'TOP' THEN CALL TRGALAXY 'SCORES'
+    WHEN COMM = 'BMK' THEN DO ; CALL TRGALAXY 'BMK' ; MOD4_DIRTY = 1 ; END
+    WHEN COMM = 'PLANETS' THEN CALL TRGALAXY 'PLANETS'
+    WHEN COMM = 'TEAM' | COMM = 'CORP' THEN DO ; CALL TRGALAXY 'TEAM'
+    DIRTY_PLY = 1 ; END
+    WHEN COMM = 'MAIL' | COMM = 'COMMS' THEN CALL TRGALAXY 'MAIL'
+    WHEN COMM = 'INTEL' THEN CALL TRGALAXY 'INTEL' OPT
+    WHEN COMM = 'GAMBLE' | COMM = 'CASINO' THEN DO
+      IF CURSEC = 5 THEN DO ; CALL TRPORT UID, 5, 'GAMBLE' ; DIRTY_PLY = 1
+      END
+      ELSE CALL SETMSG 'Harry Mudd only runs his casino at Sol (Sec 5).'
+    END
+    WHEN COMM = 'CLAIM' THEN DO ; CALL DO_CLAIM OPT ; MOD4_DIRTY = 1 ; END
+    WHEN COMM = 'MACRO' THEN CALL DO_MACROS
+    WHEN COMM = 'REPLAY' THEN CALL DO_REPLAY OPT
+    OTHERWISE CALL SETMSG 'Unknown command:' COMM '(Press PF1 for Help)'
+  END
+
+  AUTO_DEST = TRENV('GET', 'AUTO_DEST')
+  IF STRIP(AUTO_DEST) <> '' THEN DO
+    AD = STRIP(AUTO_DEST)
+    CALL TRENV 'SET', 'AUTO_DEST', ''
+    CALL DO_AUTOPILOT AD
+  END
+  RETURN
+
+DO_MOVE:
+  ARG TOSEC
+  IF \DATATYPE(TOSEC, 'W') | WORDPOS(TOSEC, GET_EXITS()) = 0 THEN DO
+    CALL SETMSG 'Cannot move to sector' TOSEC 'from here.'
+    MACQ_POS = MACQ.0 + 1 ; RETURN
+  END
+  CURSEC = TOSEC ; CALL SAVE_PLAYER
+  RETURN
+
+DO_SCANNER:
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+    '--------------- LONG-RANGE 3x3 SECTOR SCANNER ----------------------'
+  CALL FSDATA P, TURQUOISE, NORMAL, 3, 2, 74, ,
+    'Sector  Coords   Port                  Planet                Hazards'
+  R1 = MAX(1, ROW-1) ; R2 = MIN(MAXR, ROW+1)
+  C1 = MAX(1, COL-1) ; C2 = MIN(MAXC, COL+1)
+  LN = 4
+  DO SR = R1 TO R2
+    DO SC = C1 TO C2
+      SID = ((SR-1)*MAXC) + SC
+      IF SID = CURSEC THEN ITERATE
+      SR9 = TRIO('GETSEC' SID) ; PARSE VAR SR9 SH '|' .
+      PARSE VAR SH . . . MO MB ML
+      PR9 = PRT9.SID
+      IF PR9 <> '' THEN PARSE VAR PR9 . '|' PN ; ELSE PN = '-'
+      PL9 = PLN9.SID
+      IF PL9 <> '' THEN PARSE VAR PL9 . '|' LN2 ; ELSE LN2 = '-'
+      HZ = '' ; IF MB='1' THEN HZ=HZ'BH ' ; IF ML='1' THEN HZ=HZ'LOT '
+      IF SHP9.SID=1 THEN HZ=HZ'SHIP '
+      LN = LN + 1
+      CALL FSDATA P, WHITE, NORMAL, LN, 2, 76, ,
+        RIGHT(SID,6) LEFT(SR','SC,8) LEFT(PN,21) LEFT(LN2,21) HZ
+    END
+  END
+  CALL FSDATA P, GREEN, NORMAL, 16, 2, 30, 'Enter Sector # to move (or PF3):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 16, 34, 7, '', 'ZSEC'
+  CALL FSCURSOR 16, 34
+  ZSEC = '' ; CALL FSEWRITE UNLOCK
+  IF AID = 'ENTER' & STRIP(ZSEC) <> '' THEN CALL DO_MOVE STRIP(ZSEC)
+  RETURN
+
+DO_AUTOPILOT:
+  PARSE ARG DEST_ARG
+  DEST_ARG = STRIP(TRANSLATE(DEST_ARG))
+  IF DEST_ARG = '' THEN DO
+    CALL SETMSG 'Usage: A <sector | row col | bookmark>' ; RETURN
+  END
+  IF \DATATYPE(WORD(DEST_ARG, 1), 'W') THEN DO
+    BMK = LEFT(WORD(DEST_ARG, 1), 8)
+    BMKS = TRIO('GETBMK' UID) ; FOUND = 0 ; REM = BMKS
+    DO WHILE REM <> ''
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      IF TRANSLATE(WORD(REC, 1)) = UID':'BMK THEN DO
+      DEST_ARG = WORD(REC, 2) ; FOUND = 1 ; LEAVE ; END
+    END
+    IF FOUND = 0 THEN DO ; CALL SETMSG 'Bookmark' BMK 'not found.'
+    RETURN ; END
+  END
+  IF WORDS(DEST_ARG) = 2 THEN DO
+    PARSE VAR DEST_ARG DR DC
+    IF \DATATYPE(DR,'W') | \DATATYPE(DC,'W') THEN DO
+    CALL SETMSG 'Invalid coords.' ; RETURN ; END
+    DSEC = ((DR - 1) * MAXC) + DC
+  END
+  ELSE DSEC = WORD(DEST_ARG, 1)
+  IF \DATATYPE(DSEC,'W') | DSEC < 1 | DSEC > MAXSEC THEN DO
+    CALL SETMSG 'Destination out of galaxy bounds (1-'MAXSEC').' ; RETURN
+  END
+  DR = TRUNC((DSEC-1)/MAXC)+1 ; DC = ((DSEC-1)//MAXC)+1
+  CR = ROW ; CC = COL ; TOTAL_HOPS = 0 ; DODGES = 0 ; STOPPED = 0
+  DO WHILE (CR <> DR | CC <> DC) & STOPPED = 0 & TOTAL_HOPS < 600
+    NR = CR ; NC = CC
+    IF NR < DR THEN NR = NR + 1 ; ELSE IF NR > DR THEN NR = NR - 1
+    IF NC < DC THEN NC = NC + 1 ; ELSE IF NC > DC THEN NC = NC - 1
+    NSEC = ((NR - 1) * MAXC) + NC
+    SR9 = TRIO('GETSEC' NSEC)
+    BH = WORD(SR9, 5)
+    IF BH = '1' THEN DO
+      /* Auto-sidestep around Black Hole */
+      IF NR = CR THEN DO ; IF CR < MAXR THEN NR = CR + 1
+      ELSE NR = CR - 1 ; END
+      ELSE IF NC = CC THEN DO ; IF CC < MAXC THEN NC = CC + 1
+      ELSE NC = CC - 1 ; END
+      ELSE NC = CC
+      NSEC = ((NR - 1) * MAXC) + NC ; DODGES = DODGES + 1
+    END
+    DF9 = TRIO('GETDEF' NSEC)
+    IF DF9 <> 'NOTFOUND' THEN DO
+      PARSE VAR DF9 . DOU . DF .
+      IF DF > 0 & DOU <> '-' & DOU <> UID THEN DO
+        CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' NSEC'!'
+        STOPPED = 1 ; LEAVE
+      END
+    END
+    CURSEC = NSEC ; CR = NR ; CC = NC ; TOTAL_HOPS = TOTAL_HOPS + 1
+  END
+  IF TOTAL_HOPS > 0 THEN CALL SAVE_PLAYER
+  IF STOPPED = 0 & CURSEC = DSEC THEN DO
+    IF DODGES > 0 THEN CALL SETMSG 'Autopilot arrived at Sec' DSEC ,
+      '('TOTAL_HOPS' hops, dodged' DODGES' BH).'
+    ELSE CALL SETMSG 'Autopilot arrived at Sector' DSEC '('TOTAL_HOPS' hops).'
+  END
+  RETURN
+
+DO_CLAIM:
+  PARSE ARG NEWNM
+  IF IS_SAFE(CURSEC) THEN DO
+  CALL SETMSG 'Federation Space (Sol) cannot be claimed.' ; RETURN ; END
+  IF STRIP(NEWNM) = '' THEN NEWNM = UID' System'
+  CALL TRIO 'PUTSEC' CURSEC CURSEC ROW COL UID BLACKHOLE ,
+    LOTTERY'|'LEFT(NEWNM, 30)
+  CALL SETMSG 'Claimed Sector' CURSEC 'as' NEWNM'.'
+  RETURN
+
+DO_MACROS:
+  ZMSG = ''
+  DO FOREVER
+    MACS = TRIO('GETMAC' UID)
+    DO I = 1 TO 10 ; MC.I = '' ; END
+    MI = 0 ; REM = MACS
+    DO WHILE REM <> '' & MI < 10
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      PARSE VAR REC KEY MTXT ; PARSE VAR KEY . ':' MNM
+      MI = MI + 1 ; MC.MI = LEFT(MNM, 9) '->' LEFT(MTXT, 62)
+    END
+    IF MI = 0 THEN MC.1 = '(No saved macros yet.)'
+    CALL FSRESET
+    CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+      '----------------- SAVED COMMAND MACROS ('LEFT(UID,8)') -----------------'
+    DO I = 1 TO 10 ; CALL FSDATA P, WHITE, NORMAL, 2+I, 3, 75, MC.I ; END
+    CALL FSDATA P, GREEN, NORMAL, 14, 3, 16, 'Name (1-8):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 14, 20, 8, '', 'ZMNAME'
+    CALL FSDATA P, GREEN, NORMAL, 15, 3, 16, 'Commands (blank=DEL):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 15, 25, 50, '', 'ZMTEXT'
+    CALL FSDATA PH, WHITE, NORMAL, 22, 3, 55, ,
+      '<ENTER> Save/Delete     <PF3> Return'
+    CALL FSDATA PH, RED, NORMAL, 23, 3, 75, ZMSG
+    CALL FSCURSOR 14, 20 ; ZMNAME = '' ; ZMTEXT = ''
+    CALL FSEWRITE UNLOCK
+    IF AID = 'PF3' | AID = 'PF15' THEN RETURN
+    ZMNAME = LEFT(STRIP(TRANSLATE(ZMNAME)), 8) ; ZMTEXT = STRIP(ZMTEXT)
+    IF ZMNAME = '' THEN ITERATE
+    IF ZMTEXT = '' THEN DO ; CALL TRIO 'DELMAC' UID':'ZMNAME
+    ZMSG = 'Deleted macro' ZMNAME'.' ; END
+    ELSE DO ; CALL TRIO 'PUTMAC' UID':'ZMNAME ZMTEXT
+    ZMSG = 'Saved @'ZMNAME'!' ; END
+  END
+
+RUN_MACRO:
+  PARSE ARG MN, MR
+  MN = LEFT(STRIP(TRANSLATE(MN)), 8)
+  IF \DATATYPE(MR,'W') | MR < 1 THEN MR = 1 ; IF MR > 50 THEN MR = 50
+  MACS = TRIO('GETMAC' UID) ; FOUND = 0 ; REM = MACS
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    IF TRANSLATE(WORD(REC, 1)) = UID':'MN THEN DO
+      CALL PUSH_STACK SUBWORD(REC, 2), MR ; FOUND = 1 ; LEAVE
+    END
+  END
+  IF FOUND = 0 THEN CALL SETMSG 'Macro @'MN 'not found.'
+  RETURN
+
+DO_REPLAY:
+  PARSE ARG RN RR
+  IF \DATATYPE(RN,'W') | RN < 1 THEN RN = 1
+  IF \DATATYPE(RR,'W') | RR < 1 THEN RR = 1 ; IF RR > 50 THEN RR = 50
+  IF HIST.0 = 0 THEN DO ; CALL SETMSG 'No history to replay.' ; RETURN ; END
+  ST = MAX(1, HIST.0 - RN + 1) ; CHAIN = ''
+  DO I = ST TO HIST.0
+    IF CHAIN = '' THEN CHAIN = HIST.I ; ELSE CHAIN = CHAIN';'HIST.I
+  END
+  CALL PUSH_STACK CHAIN, RR
+  RETURN
+
+PUSH_STACK:
+  PARSE ARG CSTR, REPS
+  MACQ.0 = 0 ; MACQ_POS = 1
+  DO R = 1 TO REPS
+    REM = CSTR
+    DO WHILE REM <> ''
+      P2 = POS(';', REM)
+      IF P2 > 0 THEN DO ; PART = STRIP(LEFT(REM, P2-1))
+      REM = SUBSTR(REM, P2+1) ; END
+      ELSE DO ; PART = STRIP(REM) ; REM = '' ; END
+      IF PART <> '' THEN DO ; K = MACQ.0 + 1 ; MACQ.K = PART ; MACQ.0 = K
+      END
+    END
+  END
+  RETURN
+
+REC_HIST:
+  PARSE ARG HCMD
+  K = HIST.0 + 1 ; HIST.K = HCMD ; HIST.0 = K
+  RETURN
+
+SHOW_HELP:
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+    '-------------------- MVS TRADER (VM/370 CE) - HELP --------------------'
+  CALL FSDATA P, TURQUOISE, NORMAL, 3, 2, 76, ,
+    'Movement: 1-9 (numpad) | M <sec> | A <sec|r c|bmk> Autopilot (BH dodge!)'
+  CALL FSDATA PH, WHITE, NORMAL,  5, 2, 76, ,
+    'Trading:  P/PORT (3-Rd Haggle, Casino) | QS/QB (Instant Sell/Buy) | FIND'
+  CALL FSDATA PH, WHITE, NORMAL,  6, 2, 76, ,
+    'Planets:  L/LAND (Transfer, Prod, TakeAll, Invade, Destroy)'
+  CALL FSDATA PH, WHITE, NORMAL,  7, 2, 76, ,
+    'Combat:   RADAR (Nearby NPCs/Ships) | S/SCAN (3x3) | Multi-Round Battle'
+  CALL FSDATA PH, WHITE, NORMAL,  8, 2, 76, ,
+    'Services: B/BANK | SHIP (Hulls/Armor/Genesis/Def) | WHO | GAL | MAIL'
+  CALL FSDATA PH, WHITE, NORMAL,  9, 2, 76, ,
+    'Extras:   INTEL <sec> | GAMBLE (Sol) | CLAIM | Stacking (;) | MACRO'
+  CALL FSDATA P, GREEN, NORMAL,  12, 2, 76, ,
+    'Mini-map: @=Planet P=Port !=Ship $=Lottery B=BlackHole *=Own .=Empty'
+  CALL FSDATA P, GREEN, NORMAL,  13, 2, 76, ,
+    'Mode:     ' TRMODE '(Multi-user TRDRSRV or Local A-disk) | Grid:' ,
+    MAXR'x'MAXC
+  CALL FSDATA PH, WHITE, NORMAL, 22, 2, 40, '<ENTER> or <PF3> Return to Game'
+  CALL FSCURSOR 22, 2 ; CALL FSEWRITE UNLOCK
+  RETURN
+
+IS_SAFE:
+  ARG S_C
+  SR = TRUNC((S_C - 1) / MAXC) + 1 ; SC = ((S_C - 1) // MAXC) + 1
+  RETURN (SR <= 2 & SC <= 11)
+
+GET_RC:
+  ARG R_, C_
+  IF R_ < 1 | R_ > MAXR | C_ < 1 | C_ > MAXC THEN RETURN 0
+  RETURN ((R_ - 1) * MAXC) + C_
+
+GET_EXITS:
+  EX = ''
+  DO ER = ROW-1 TO ROW+1
+    DO EC = COL-1 TO COL+1
+      IF ER = ROW & EC = COL THEN ITERATE
+      S2 = GET_RC(ER, EC)
+      IF S2 > 0 THEN EX = EX S2
+    END
+  END
+  RETURN STRIP(EX)
+
+HULL_NAME:
+  ARG H
+  SELECT
+    WHEN H=1 THEN RETURN 'Scout Courier'
+    WHEN H=2 THEN RETURN 'Merchant Freighter'
+    WHEN H=3 THEN RETURN 'Strike Corvette'
+    WHEN H=4 THEN RETURN 'Imperial Dreadnght'
+    OTHERWISE RETURN 'Starter Shuttle'
+  END
+
+SETMSG:
+  PARSE ARG M_T
+  CALL TRENV 'SET', 'ZMSG', M_T
+  RETURN

@@ -1,0 +1,405 @@
+/* REXX */
+/* ================================================================ */
+/* TRGALAXY EXEC - NEWS, SCORES, BMK, PLANETS, TEAM, MAIL, INTEL,   */
+/*                 FIND (PORTS/PLANETS), RADAR (NPCS), AND WHO      */
+/* ================================================================ */
+PARSE ARG DIRECT
+DIRECT = STRIP(TRANSLATE(DIRECT))
+PARSE VAR DIRECT W1 W2
+
+UID  = STRIP(TRANSLATE(TRENV('GET', 'UID')))
+MAXR = TRENV('GET', 'MAXR')
+MAXC = TRENV('GET', 'MAXC')
+IF MAXR = '' THEN MAXR = 100 ; IF MAXC = '' THEN MAXC = 100
+
+CALL FSVARS
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+
+SELECT
+  WHEN W1 = 'MAILONLY' THEN DO ; CALL SHOW_MAIL 1 ; RETURN 0 ; END
+  WHEN W1 = 'NEWS'     THEN DO ; CALL LOAD_NEWS ; CALL HUB_LOOP ; RETURN 0
+  END
+  WHEN W1 = 'SCORES'   THEN DO ; CALL SHOW_SCORES ; RETURN 0 ; END
+  WHEN W1 = 'PLANETS'  THEN DO ; CALL SHOW_MYPLANETS ; RETURN 0 ; END
+  WHEN W1 = 'MAIL'     THEN DO ; CALL SHOW_MAIL 0 ; RETURN 0 ; END
+  WHEN W1 = 'FIND'     THEN DO ; CALL SHOW_FIND W2 ; RETURN 0 ; END
+  WHEN W1 = 'RADAR'    THEN DO ; CALL SHOW_RADAR ; RETURN 0 ; END
+  WHEN W1 = 'WHO'      THEN DO ; CALL SHOW_WHO ; RETURN 0 ; END
+  WHEN W1 = 'INTEL'    THEN DO ; CALL SHOW_INTEL W2 ; CALL HUB_LOOP
+  RETURN 0 ; END
+  OTHERWISE NOP
+END
+
+DO I = 1 TO 8 ; GL.I = '' ; END
+ZMSG = ''
+CALL HUB_LOOP
+RETURN 0
+
+HUB_LOOP:
+  CALL GET_MY_POS
+  DO FOREVER
+    CALL FSRESET
+    CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+      '-------------------- GALACTIC COMMS & INTEL HUB ----------------------'
+    CALL FSDATA P, TURQUOISE, NORMAL, 3, 3, 72, ,
+      '1=News  2=Scores  3=Bookmarks  4=MyPlanets  5=Team  6=Mail  7=Intel'
+    CALL FSDATA P, GREEN, NORMAL, 5, 3, 13, 'Option (1-7):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 5, 17, 2, '', 'ZSEL'
+    CALL FSDATA P, GREEN, NORMAL, 5, 22, 18, 'Param (Name/Sec):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 5, 41, 20, '', 'ZPARM'
+    CALL FSDATA P, TURQUOISE, NORMAL, 7, 3, 72, ,
+      'Team:' MYTM ' | Sector:' MYSEC ' | Direct cmds: FIND, RADAR, WHO'
+    DO I = 1 TO 8
+      CALL FSDATA P, WHITE, NORMAL, 8 + I, 3, 75, GL.I
+    END
+    CALL FSDATA PH, WHITE, NORMAL, 22, 3, 50, ,
+      '<ENTER> Execute     <PF3> Return to Ship Status'
+    CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+    CALL FSCURSOR 5, 17
+    ZSEL = '' ; ZPARM = ''
+    CALL FSEWRITE UNLOCK
+    IF AID = 'PF3' | AID = 'PF15' THEN RETURN
+
+    ZSEL = STRIP(ZSEL) ; ZPARM = STRIP(TRANSLATE(ZPARM))
+    SELECT
+      WHEN ZSEL = '1' THEN CALL LOAD_NEWS
+      WHEN ZSEL = '2' THEN CALL SHOW_SCORES
+      WHEN ZSEL = '3' THEN CALL DO_BMK ZPARM
+      WHEN ZSEL = '4' THEN DO
+        CALL SHOW_MYPLANETS
+        AUTO_DEST = TRENV('GET', 'AUTO_DEST')
+        IF STRIP(AUTO_DEST) <> '' THEN RETURN
+      END
+      WHEN ZSEL = '5' THEN CALL DO_TEAM ZPARM
+      WHEN ZSEL = '6' THEN CALL SHOW_MAIL 0
+      WHEN ZSEL = '7' THEN CALL SHOW_INTEL ZPARM
+      OTHERWISE IF ZSEL <> '' THEN ZMSG = 'Enter 1 to 7.'
+    END
+  END
+
+LOAD_NEWS:
+  DO I = 1 TO 8 ; GL.I = '' ; END
+  NWS = TRIO('GETNWS')
+  IF NWS = '' THEN DO ; GL.1 = '(No Galactic News yet.)' ; RETURN ; END
+  DROP ARR. ; ARR.0 = 0 ; REM = NWS
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; K = ARR.0 + 1 ; ARR.K = LEFT(REM, P2-1)
+    ARR.0 = K ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; K = ARR.0 + 1 ; ARR.K = REM ; ARR.0 = K ; REM = '' ; END
+  END
+  NI = 0
+  DO I = ARR.0 TO MAX(1, ARR.0 - 7) BY -1
+    NI = NI + 1 ; GL.NI = LEFT(ARR.I, 75)
+  END
+  RETURN
+
+SHOW_SCORES:
+  ALLP = TRIO('ALLPLY')
+  DROP ROWS. ; ROWS.0 = 0 ; REM = ALLP
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC PHEAD '|' PHND '|' PSHP
+    PARSE VAR PHEAD PU PN PT PS PH PF PE PM PMN PFG PAR .
+    IF PN = 'Y' THEN ITERATE
+    NET = PMN + (PFG * 5) + (PH * 200)
+    K = ROWS.0 + 1
+    ROWS.K = LEFT(PU,9) LEFT(PHND,20) RIGHT(NET,12) RIGHT(PFG,9) ,
+      RIGHT(PH,6) RIGHT(PT,4)
+    ROWS.0 = K
+  END
+  CALL SHOW_LIST 'GALACTIC HALL OF FAME (TOP PILOTS)', ,
+    'Userid    Captain              Net Worth     Fighters  Holds  Tm', 0
+  RETURN
+
+DO_BMK:
+  PARSE ARG BN
+  IF BN <> '' THEN DO
+    BN = LEFT(BN, 8)
+    CALL TRIO 'PUTBMK' UID':'BN MYSEC 'Saved'
+    ZMSG = 'Saved bookmark' BN '-> Sector' MYSEC'.'
+  END
+  DO I = 1 TO 8 ; GL.I = '' ; END
+  BMKS = TRIO('GETBMK' UID)
+  IF BMKS = '' THEN DO
+  GL.1 = '(No bookmarks. Enter name in Param with Opt 3.)' ; RETURN ; END
+  BI = 0 ; REM = BMKS
+  DO WHILE REM <> '' & BI < 8
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC KEY BSEC BNOTE
+    PARSE VAR KEY . ':' BNM
+    BI = BI + 1 ; GL.BI = LEFT(BNM, 9) 'Sec' RIGHT(BSEC, 6) BNOTE
+  END
+  RETURN
+
+SHOW_MYPLANETS:
+  ALLP = TRIO('ALLPLN')
+  DROP ROWS. SECS. ; ROWS.0 = 0 ; REM = ALLP
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC LHEAD '|' PNAM
+    PARSE VAR LHEAD LS PO PP PF PM PG PFD PEQ PMT PMN PRF PRE PRM
+    IF PO <> UID THEN ITERATE
+    K = ROWS.0 + 1 ; SECS.K = LS
+    ROWS.K = RIGHT(K,2) RIGHT(LS,6) LEFT(PNAM,22) RIGHT(PF,9) RIGHT(PMN,12) ,
+      PRF'/'PRE'/'PRM
+    ROWS.0 = K
+  END
+  IF ROWS.0 = 0 THEN DO ; ZMSG = 'You do not own any planets yet.'
+  RETURN ; END
+  CALL SHOW_LIST 'MY PLANETS (OWNED WORLDS)', ,
+    ' # Sector Planet Name            Fighters      Credits Prod', 1
+  RETURN
+
+DO_TEAM:
+  ARG NT
+  IF \DATATYPE(NT,'W') | NT < 0 | NT > 98 THEN DO
+    ZMSG = 'Enter Team ID 0 (Independent) or 1-98 in Param.' ; RETURN
+  END
+  PR = TRIO('GETPLY' UID)
+  PARSE VAR PR PHEAD '|' PHND '|' PSHP
+  PARSE VAR PHEAD PU PN PT PS PH PF PE PM PMN PFG PAR PMI PGN PNK PBT PSC
+  CALL TRIO 'PUTPLY' PU PN NT PS PH PF PE PM PMN PFG PAR PMI PGN PNK PBT ,
+    PSC '|'PHND'|'PSHP
+  MYTM = NT ; ZMSG = 'Updated Team / Corporation ID to' NT'.'
+  RETURN
+
+SHOW_MAIL:
+  ARG ONLY_UNREAD
+  ML = TRIO('GETML' UID)
+  IF ONLY_UNREAD = 1 & ML = '' THEN RETURN
+  DO I = 1 TO 10 ; MLINE.I = '' ; END
+  MI = 0 ; REM = ML
+  DO WHILE REM <> '' & MI < 10
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; MI = MI + 1 ; MLINE.MI = LEFT(REM, P2-1)
+    REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; MI = MI + 1 ; MLINE.MI = REM ; REM = '' ; END
+  END
+  IF MI = 0 THEN MLINE.1 = '(No unread subspace messages.)'
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+    '-------------------- SUBSPACE MAILBOX ('LEFT(UID,8)') --------------------'
+  DO I = 1 TO 10
+    CALL FSDATA P, WHITE, NORMAL, 2 + I, 3, 75, MLINE.I
+  END
+  CALL FSDATA P, GREEN, NORMAL, 14, 3, 18, 'Send To (UID/TEAM):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 14, 23, 8, '', 'ZTO'
+  CALL FSDATA P, GREEN, NORMAL, 15, 3, 10, 'Message:'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 15, 14, 62, '', 'ZMTXT'
+  CALL FSDATA PH, WHITE, NORMAL, 22, 3, 55, ,
+    '<ENTER> Send Message     <PF3> Return'
+  CALL FSCURSOR 14, 23
+  ZTO = '' ; ZMTXT = ''
+  CALL FSEWRITE UNLOCK
+  IF MI > 0 THEN CALL TRIO 'CLRML' UID
+  IF AID = 'PF3' | AID = 'PF15' THEN RETURN
+  ZTO = LEFT(STRIP(TRANSLATE(ZTO)), 8) ; ZMTXT = STRIP(ZMTXT)
+  IF ZTO = '' | ZMTXT = '' THEN RETURN
+  HHMM = LEFT(TIME(), 5)
+  IF ZTO = 'TEAM' THEN DO
+    CALL GET_MY_POS
+    ALLP = TRIO('ALLPLY') ; REM = ALLP
+    DO WHILE REM <> ''
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      TU = WORD(REC, 1) ; TTM = WORD(REC, 3)
+      IF TTM = MYTM & MYTM > 0 & TU <> UID THEN
+        CALL TRIO 'ADDML' TU HHMM '(TEAM)' UID':' ZMTXT
+    END
+    ZMSG = 'Broadcast sent to Team' MYTM'.'
+  END
+  ELSE DO
+    CALL TRIO 'ADDML' ZTO HHMM UID':' ZMTXT
+    ZMSG = 'Subspace message sent to' ZTO'.'
+  END
+  RETURN
+
+SHOW_INTEL:
+  ARG ISEC
+  DO I = 1 TO 8 ; GL.I = '' ; END
+  IF \DATATYPE(ISEC,'W') | ISEC < 1 | ISEC > (MAXR * MAXC) THEN DO
+    ZMSG = 'Enter a sector number (1-'MAXR*MAXC') in Param with Opt 7.'
+    RETURN
+  END
+  DR = TRIO('GETDEF' ISEC)
+  IF DR <> 'NOTFOUND' THEN DO
+    PARSE VAR DR . DOU . DOF .
+    IF DOF > 0 & DOU <> '-' & DOU <> UID THEN DO
+      GL.1 = 'SENSOR JAM: Hostile defenses block telemetry in Sector' ,
+        ISEC'!' ; RETURN
+    END
+  END
+  TR = TRIO('GETPRT' ISEC)
+  IF TR = 'NOTFOUND' THEN DO ; GL.1 = 'No port detected in Sector' ISEC'.'
+  RETURN ; END
+  PARSE VAR TR THEAD '|' PN
+  PARSE VAR THEAD . . FQ FP EQ EP MQ MP .
+  GL.1 = 'PORT INTEL - Sector' ISEC':' PN
+  GL.2 = '  Food     :' RIGHT(FQ,8) '  Base Price:' FP
+  GL.3 = '  Equipment:' RIGHT(EQ,8) '  Base Price:' EP
+  GL.4 = '  Material :' RIGHT(MQ,8) '  Base Price:' MP
+  RETURN
+
+SHOW_FIND:
+  ARG FARG
+  FARG = STRIP(TRANSLATE(FARG)) ; IF FARG = '' THEN FARG = 'PORT'
+  CALL GET_MY_POS
+  DROP ROWS. SECS. HOPS. ; ROWS.0 = 0
+  IF FARG = 'PLANET' | FARG = 'PLANETS' THEN DO
+    ALLP = TRIO('ALLPLN') ; REM = ALLP
+    DO WHILE REM <> ''
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      PARSE VAR REC LHEAD '|' FN
+      PARSE VAR LHEAD FS FO . FF . . . . . FM .
+      IF FO <> '-' THEN ITERATE
+      FR = TRUNC((FS-1)/MAXC)+1 ; FC = ((FS-1)//MAXC)+1
+      DH = MAX(ABS(FR-MYR), ABS(FC-MYC))
+      IF DH > 30 THEN ITERATE
+      K = ROWS.0 + 1 ; SECS.K = FS ; HOPS.K = DH
+      ROWS.K = RIGHT(K,2) RIGHT(FS,6) RIGHT(DH,4) LEFT(FN,20) ,
+        'Ftrs:'RIGHT(FF,6) 'Bank:'RIGHT(FM,7)'cr'
+      ROWS.0 = K ; IF K >= 14 THEN LEAVE
+    END
+    TTL = 'FIND NEARBY UNCLAIMED PLANETS (+/-30)'
+  END
+  ELSE DO
+    ALLP = TRIO('ALLPRT') ; REM = ALLP
+    DO WHILE REM <> ''
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      PARSE VAR REC THEAD '|' FN
+      PARSE VAR THEAD FS . FQ FP EQ EP MQ MP .
+      FR = TRUNC((FS-1)/MAXC)+1 ; FC = ((FS-1)//MAXC)+1
+      DH = MAX(ABS(FR-MYR), ABS(FC-MYC))
+      IF DH > 25 THEN ITERATE
+      SF = (FQ >= EQ & FQ >= MQ) ; SE = (EQ > FQ & EQ >= MQ)
+      SM = (MQ > FQ & MQ > EQ)
+      IF FARG = 'FOOD' & \SF THEN ITERATE
+      IF FARG = 'EQUIP' & \SE THEN ITERATE
+      IF FARG = 'MATL' & \SM THEN ITERATE
+      IF SF THEN ST = 'SELL FOOD @'FP '(E:'EP' M:'MP')'
+      ELSE IF SE THEN ST = 'SELL EQP  @'EP '(F:'FP' M:'MP')'
+      ELSE ST = 'SELL MATL @'MP '(F:'FP' E:'EP')'
+      K = ROWS.0 + 1 ; SECS.K = FS ; HOPS.K = DH
+      ROWS.K = RIGHT(K,2) RIGHT(FS,6) RIGHT(DH,4) LEFT(FN,18) LEFT(ST,38)
+      ROWS.0 = K ; IF K >= 14 THEN LEAVE
+    END
+    TTL = 'FIND NEARBY PORTS ('FARG', +/-25 SECTORS)'
+  END
+  IF ROWS.0 = 0 THEN DO
+    CALL TRENV 'SET', 'ZMSG', 'No matching' FARG 'within range.'
+    RETURN
+  END
+  CALL SHOW_LIST TTL, ' # Sector Hops Name               Details', 1
+  RETURN
+
+SHOW_RADAR:
+  CALL GET_MY_POS
+  ALLP = TRIO('ALLPLY')
+  DROP ROWS. SECS. ; ROWS.0 = 0 ; REM = ALLP
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC PHEAD '|' RH '|' RSH
+    PARSE VAR PHEAD RU RN . . . . . . . RF RA . . . . RSEC
+    IF RU = UID | RF <= 0 THEN ITERATE
+    RR = TRUNC((RSEC-1)/MAXC)+1 ; RC2 = ((RSEC-1)//MAXC)+1
+    DH = MAX(ABS(RR-MYR), ABS(RC2-MYC))
+    IF DH > 25 THEN ITERATE
+    IF RN = 'Y' THEN RT = 'NPC  ' ; ELSE RT = 'PILOT'
+    K = ROWS.0 + 1 ; SECS.K = RSEC
+    ROWS.K = RIGHT(K,2) RT RIGHT(RSEC,6) RIGHT(DH,4) LEFT(RH,22) ,
+      RIGHT(RF,8) RIGHT(RA,5) RR','RC2
+    ROWS.0 = K ; IF K >= 14 THEN LEAVE
+  END
+  IF ROWS.0 = 0 THEN DO
+    CALL TRENV 'SET', 'ZMSG', 'Radar clear (no contacts <=25 sec).'
+    RETURN
+  END
+  CALL SHOW_LIST 'LONG-RANGE TACTICAL RADAR (+/-25 SECTORS)', ,
+    ' # Type  Sector Hops Contact                Fighters Armor Coords', 1
+  RETURN
+
+SHOW_WHO:
+  CALL GET_MY_POS
+  HUL.0='Starter Shuttle' ; HUL.1='Scout Courier' ; HUL.2='Merchant Frghtr'
+  HUL.3='Strike Corvette' ; HUL.4='Imp Dreadnought'
+  ALLP = TRIO('ALLPLY')
+  DROP ROWS. ; ROWS.0 = 0 ; REM = ALLP
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC PHEAD '|' WH '|' WS
+    PARSE VAR PHEAD WU WN WTM WCL . . . . . WF . . . . . WSC
+    IF WN = 'Y' THEN ITERATE
+    WR = TRUNC((WSC-1)/MAXC)+1 ; WC = ((WSC-1)//MAXC)+1
+    IF WR <= 2 & WC <= 11 THEN WLOC = 'SOL (SAFE)'
+    ELSE IF WU = UID | (MYTM > 0 & WTM = MYTM) THEN WLOC = 'Sec' WSC
+    ELSE DO
+      RB = (TRUNC((WR-1)/25)*25)+1 ; CB = (TRUNC((WC-1)/25)*25)+1
+      WLOC = 'R'RB'-'RB+24 'C'CB'-'CB+24
+    END
+    IF WCL >= 0 & WCL <= 4 THEN HL = HUL.WCL ; ELSE HL = 'Starter Shuttle'
+    K = ROWS.0 + 1
+    ROWS.K = LEFT(WU,9) LEFT(WH'/'WS,22) LEFT(HL,16) RIGHT(WTM,3) ,
+      RIGHT(WF,8) LEFT(WLOC,12)
+    ROWS.0 = K ; IF K >= 15 THEN LEAVE
+  END
+  CALL SHOW_LIST 'GALACTIC CAPTAINS ROSTER (WHO)', ,
+    'Userid    Captain / Ship         Hull             Tm Fighters Location', 0
+  RETURN
+
+SHOW_LIST:
+  PARSE ARG TITLE, HDR, ALLOW_AUTO
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, '--------------- 'LEFT(TITLE, ,
+    54)' -------'
+  CALL FSDATA P, TURQUOISE, NORMAL, 3, 2, 76, HDR
+  DO I = 1 TO MIN(15, ROWS.0)
+    CALL FSDATA P, WHITE, NORMAL, 4 + I, 2, 76, ROWS.I
+  END
+  IF ALLOW_AUTO = 1 THEN DO
+    CALL FSDATA P, GREEN, NORMAL, 21, 2, 34, ,
+      'Enter row # to Autopilot (or PF3):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 21, 37, 3, '', 'ZROW'
+    CALL FSCURSOR 21, 37
+  END
+  ELSE DO
+    CALL FSDATA PH, WHITE, NORMAL, 21, 2, 40, '<ENTER> or <PF3> Return'
+    CALL FSCURSOR 21, 2
+  END
+  ZROW = ''
+  CALL FSEWRITE UNLOCK
+  IF ALLOW_AUTO = 1 & AID = 'ENTER' THEN DO
+    ZROW = STRIP(ZROW)
+    IF DATATYPE(ZROW,'W') & ZROW >= 1 & ZROW <= ROWS.0 THEN
+      CALL TRENV 'SET', 'AUTO_DEST', SECS.ZROW
+  END
+  RETURN
+
+GET_MY_POS:
+  MYSEC = 5 ; MYTM = 0
+  PR = TRIO('GETPLY' UID)
+  IF PR <> 'NOTFOUND' THEN DO
+    PARSE VAR PR PHEAD '|' .
+    MYTM = WORD(PHEAD, 3) ; MYSEC = WORD(PHEAD, 16)
+  END
+  MYR = TRUNC((MYSEC - 1) / MAXC) + 1
+  MYC = ((MYSEC - 1) // MAXC) + 1
+  RETURN

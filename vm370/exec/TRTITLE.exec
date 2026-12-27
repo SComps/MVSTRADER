@@ -1,0 +1,87 @@
+/* REXX */
+/* ================================================================ */
+/* TRTITLE EXEC - KELDIN'S FULL-COLOR 3270 TITLE SCREEN (VM/370 CE) */
+/* Uses VM/370 CE BREXX native FSVARS/FSDATA/FSWRITE.               */
+/* Returns 0 on ENTER (begin) or 8 on PF3 (exit).                   */
+/* ================================================================ */
+CALL FSVARS
+CALL FSRESET
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+
+CALL FSDATA P,  WHITE,     NORMAL,  1, 21,  1, '.'
+CALL FSDATA P,  TURQUOISE, NORMAL,  1, 60,  1, '+'
+CALL FSDATA P,  BLUE,      NORMAL,  2,  3, 10, '+------  .'
+CALL FSDATA PH, YELLOW,    NORMAL,  2, 31, 17, 'V M  /  3 7 0  CE'
+CALL FSDATA P,  BLUE,      NORMAL,  2, 67, 10, '.  ------+'
+CALL FSDATA P,  TURQUOISE, NORMAL,  3, 16,  1, '+'
+CALL FSDATA P,  WHITE,     NORMAL,  3, 64,  1, '.'
+
+CALL FSDATA PH, WHITE,     NORMAL,  4,  5, 32, ,
+  '##########  ########      ######'
+CALL FSDATA PH, WHITE,     NORMAL,  4, 41, 32, ,
+  '########    ##########  ########'
+CALL FSDATA PH, WHITE,     NORMAL,  5,  9, 30, ,
+  '##      ##      ##  ##      ##'
+CALL FSDATA PH, WHITE,     NORMAL,  5, 41, 34, ,
+  '##      ##  ##          ##      ##'
+CALL FSDATA PH, TURQUOISE, NORMAL,  6,  9, 30, ,
+  '##      ########    ##########'
+CALL FSDATA PH, TURQUOISE, NORMAL,  6, 41, 32, ,
+  '##      ##  ########    ########'
+CALL FSDATA P,  TURQUOISE, NORMAL,  7,  9, 30, ,
+  '//      //    //    //      //'
+CALL FSDATA P,  TURQUOISE, NORMAL,  7, 41, 32, ,
+  '//      //  //          //    //'
+CALL FSDATA P,  BLUE,      NORMAL,  8,  9, 30, ,
+  '//      //      //  //      //'
+CALL FSDATA P,  BLUE,      NORMAL,  8, 41, 34, ,
+  '////////    //////////  //      //'
+
+CALL FSDATA P,  WHITE,     NORMAL,  9, 10,  1, '.'
+CALL FSDATA PH, YELLOW,    NORMAL, 10, 21, 39, ,
+  'S P A C E    T R A D I N G    G A M E'
+CALL FSDATA P,  TURQUOISE, NORMAL, 10, 68,  1, '+'
+CALL FSDATA PH, YELLOW,    NORMAL, 11,  5,  1, '*'
+CALL FSDATA P,  WHITE,     NORMAL, 11, 54,  1, '.'
+CALL FSDATA P,  WHITE,     NORMAL, 12, 17,  1, '.'
+CALL FSDATA PH, TURQUOISE, NORMAL, 12, 36,  6, '__/!__'
+CALL FSDATA P,  WHITE,     NORMAL, 12, 73,  1, '.'
+CALL FSDATA P,  WHITE,     NORMAL, 13,  7,  1, '.'
+CALL FSDATA PH, WHITE,     NORMAL, 13, 29, 21, '______/  /   /_______'
+CALL FSDATA P,  TURQUOISE, NORMAL, 13, 61,  1, '+'
+CALL FSDATA PH, YELLOW,    NORMAL, 14, 16,  7, '--  >>>'
+CALL FSDATA PH, WHITE,     NORMAL, 14, 28, 26, '/_____/__/___/___o_o__"--.'
+CALL FSDATA PH, YELLOW,    NORMAL, 14, 69,  1, '*'
+CALL FSDATA PH, PINK,      NORMAL, 15,  8, 13, '---  =====>>>'
+CALL FSDATA PH, TURQUOISE, NORMAL, 15, 27, 28, '<=====   V M / 3 7 0     __>'
+CALL FSDATA P,  WHITE,     NORMAL, 15, 76,  1, '.'
+CALL FSDATA PH, YELLOW,    NORMAL, 16, 16,  7, '--  >>>'
+CALL FSDATA P,  BLUE,      NORMAL, 16, 28, 24, '"----._________.-------/'
+CALL FSDATA P,  WHITE,     NORMAL, 16, 59,  1, '.'
+CALL FSDATA P,  TURQUOISE, NORMAL, 17,  4,  1, '+'
+CALL FSDATA P,  WHITE,     NORMAL, 17, 23,  1, '.'
+CALL FSDATA P,  BLUE,      NORMAL, 17, 35,  9, '\_______\'
+CALL FSDATA P,  TURQUOISE, NORMAL, 17, 65,  1, '+'
+CALL FSDATA P,  WHITE,     NORMAL, 18, 12,  1, '.'
+CALL FSDATA P,  TURQUOISE, NORMAL, 18, 23, 34, ,
+  '__________...--------...__________'
+CALL FSDATA P,  BLUE,      NORMAL, 19, 13, 55, ,
+  '__..----""     .   :   .     .    .  :     ""----..__'
+CALL FSDATA P,  WHITE,     NORMAL, 19, 74,  1, '.'
+CALL FSDATA P,  BLUE,      NORMAL, 20,  5, 28, '..--""   .    .      .     .'
+CALL FSDATA P,  BLUE,      NORMAL, 20, 43, 32, ,
+  '.      .        .    .   ""--..'
+
+CALL FSDATA P,  TURQUOISE, NORMAL, 22,  8,  1, '+'
+CALL FSDATA PH, PINK,      NORMAL, 22, 22, 36, ,
+  '< ENTER >  BEGIN       < PF3 >  EXIT'
+CALL FSDATA P,  TURQUOISE, NORMAL, 22, 71,  1, '+'
+CALL FSDATA P,  GREEN,     NORMAL, 24,  2, 10, 'VM/370 CE '
+CALL FSDATA PH, TURQUOISE, NORMAL, 24, 24, 33, ,
+  'A GAME BY SCOTTJ, TITLE BY KELDIN'
+CALL FSDATA P,  GREEN,     NORMAL, 24, 67, 12, 'BREXX / FSIO'
+
+CALL FSCURSOR 22, 22
+CALL FSEWRITE UNLOCK
+IF AID = 'PF3' | AID = 'PF15' THEN RETURN 8
+RETURN 0

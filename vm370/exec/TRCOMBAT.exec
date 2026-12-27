@@ -1,0 +1,361 @@
+/* REXX */
+/* ================================================================ */
+/* TRCOMBAT EXEC - MULTI-ROUND TACTICAL COMBAT FOR VM/370 CE        */
+/* Cycles round-by-round until settled: Attack, Defend, Bribe,      */
+/* Warp Boot, or Retreat — accepting Fighter/Credit amounts.        */
+/* ================================================================ */
+ARG UID, CURSEC, MAXR, MAXC
+UID = STRIP(TRANSLATE(UID)) ; CURSEC = STRIP(CURSEC)
+IF MAXR = '' THEN MAXR = 100 ; IF MAXC = '' THEN MAXC = 100
+
+/* Federation Safe Zone is hostility-free */
+SR = TRUNC((CURSEC - 1) / MAXC) + 1 ; SC = ((CURSEC - 1) // MAXC) + 1
+IF SR <= 2 & SC <= 11 THEN RETURN 0
+
+CALL FSVARS
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+CALL LOAD_ME
+CALL CHECK_DEFENSES
+IF CURSEC_CHANGED = 1 THEN RETURN 0
+CALL CHECK_SHIPS
+RETURN 0
+
+LOAD_ME:
+  CURSEC_CHANGED = 0
+  PR = TRIO('GETPLY' UID)
+  PARSE VAR PR PHEAD '|' HANDLE '|' SHNAME
+  PARSE VAR PHEAD PU PN TEAM SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS PSC
+  HANDLE = STRIP(HANDLE) ; SHNAME = STRIP(SHNAME)
+  RETURN
+
+SAVE_ME:
+  CALL TRIO 'PUTPLY' PU PN TEAM SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS CURSEC '|'HANDLE'|'SHNAME
+  RETURN
+
+ADD_LOG:
+  PARSE ARG LTXT
+  BR1 = BR2 ; BR2 = BR3 ; BR3 = BR4 ; BR4 = LEFT(LTXT, 74)
+  RETURN
+
+SHOW_BTL:
+  CALL FSRESET
+  CALL FSDATA PH, RED, NORMAL, 1, 1, 78, ,
+    '--------------- BATTLE CONTROL SYSTEM ('LEFT(BTITLE, 26)') -------'
+  CALL FSDATA PH, RED,    NORMAL, 3, 3, 74, BL1
+  CALL FSDATA PH, YELLOW, NORMAL, 4, 3, 74, BL2
+  CALL FSDATA P,  WHITE,  NORMAL, 5, 3, 74, BL3
+
+  CALL FSDATA P,  GREEN,  NORMAL, 7, 3, 74, ,
+    'Your Fighters:' LEFT(FIGHTERS,10) 'Armor:' LEFT(ARMOR,6) 'Credits:' ,
+      LEFT(MONEY,12)
+  CALL FSDATA PH, RED,    NORMAL, 8, 3, 74, ,
+    'Enemy Force:  ' LEFT(EFIGHT,10)   'Armor:' LEFT(EARMOR,6) 'Boots:  ' ,
+      LEFT(BOOTS,4) 'Rd:' RD
+
+  CALL FSDATA P, GREEN, NORMAL, 10, 3, 62, ,
+    'Action (A=Attack  D=Defend  B=Bribe  W=Warp Boot  R=Retreat):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 10, 67, 2, 'A', 'ZACT'
+  CALL FSDATA P, GREEN, NORMAL, 11, 3, 55, ,
+    'Amount (Fighters for A/D, Credits for B, blank=ALL/Ask):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 11, 60, 12, '', 'ZFIG'
+
+  CALL FSDATA P, TURQUOISE, NORMAL, 13, 3, 15, 'Battle Log:'
+  CALL FSDATA P,  WHITE,  NORMAL, 14, 3, 74, BR1
+  CALL FSDATA P,  WHITE,  NORMAL, 15, 3, 74, BR2
+  CALL FSDATA P,  WHITE,  NORMAL, 16, 3, 74, BR3
+  CALL FSDATA PH, YELLOW, NORMAL, 17, 3, 74, BR4
+
+  CALL FSDATA PH, WHITE, NORMAL, 22, 3, 50, ,
+    '<ENTER> Execute Round     <PF3> Retreat'
+  CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+  CALL FSCURSOR 10, 67
+  ZACT = 'A' ; ZFIG = ''
+  CALL FSEWRITE UNLOCK
+  ZACT = STRIP(TRANSLATE(ZACT)) ; ZFIG = STRIP(ZFIG)
+  RETURN
+
+CHECK_DEFENSES:
+  DR = TRIO('GETDEF' CURSEC)
+  IF DR = 'NOTFOUND' THEN RETURN
+  PARSE VAR DR . DOWN DPOST DFGT DMIN
+  DOWN = STRIP(DOWN)
+  IF DOWN = '-' | DOWN = UID THEN RETURN
+  IF DPOST <> '3' & DPOST <> '4' THEN RETURN
+  IF DFGT <= 0 & DMIN <= 0 THEN RETURN
+
+  /* Armor-first mine damage */
+  M_ARM = 0 ; M_FGT = 0
+  IF DMIN > 0 THEN DO
+    MT = MAX(1, TRUNC(DMIN * RANDOM(10, 30) / 100))
+    DMG = MT * RANDOM(18, 22)
+    DMIN = MAX(0, DMIN - MT)
+    M_ARM = MIN(ARMOR, DMG) ; ARMOR = ARMOR - M_ARM
+    M_FGT = MIN(FIGHTERS, DMG - M_ARM) ; FIGHTERS = FIGHTERS - M_FGT
+    CALL SAVE_ME
+    CALL TRIO 'PUTDEF' CURSEC DOWN DPOST DFGT DMIN
+  END
+  IF DFGT <= 0 THEN RETURN
+
+  BTITLE = 'SECTOR DEFENSE INTERCEPT'
+  BR1 = '' ; BR2 = '' ; BR3 = '' ; BR4 = '' ; ZMSG = ''
+  IF M_ARM + M_FGT > 0 THEN
+    CALL ADD_LOG 'Mines detonated! Armor -'M_ARM', Fighters -'M_FGT'!'
+  RD = 1 ; TOT_DL = 0 ; INIT_DF = DFGT
+
+  DO FOREVER
+    IF DOWN = 'CABAL' THEN
+      BL1 = 'CABAL STRONGHOLD FLEET in Sector' CURSEC '(50,000 cr bounty!)'
+    ELSE IF DOWN = 'ROGUE' THEN
+      BL1 = 'ROGUE MERCENARY PATROL in Sector' CURSEC '(Bribeable!)'
+    ELSE BL1 = 'Sector Defenses owned by' DOWN 'in Sector' CURSEC
+    BL2 = 'A=Attack  D=Defend  B=Bribe (ROGUE)  W=Warp Boot  R=Retreat'
+    BL3 = 'Enter Fighters (A/D) or Credits (B) in Amount, or leave blank.'
+    EFIGHT = DFGT ; EARMOR = DMIN
+    CALL SHOW_BTL
+
+    IF AID = 'PF3' | AID = 'PF15' | ZACT = 'R' THEN DO
+      IF FIGHTERS >= 1 THEN DO ; FIGHTERS = FIGHTERS - 1
+      ZMSG = 'Retreated (-1 ftr).' ; END
+      ELSE IF ARMOR >= 5 THEN DO ; ARMOR = ARMOR - 5
+      ZMSG = 'Retreated (-5 armor).' ; END
+      ELSE ZMSG = 'Barely escaped the defense grid!'
+      CALL SAVE_DEF_END ; RETURN
+    END
+    IF ZACT = 'W' THEN DO
+      IF BOOTS <= 0 THEN DO ; ZMSG = 'No Warp Boots onboard!' ; ITERATE ; END
+      BOOTS = BOOTS - 1
+      CURSEC = ((RANDOM(1, MAXR)-1)*MAXC) + RANDOM(1, MAXC)
+      CURSEC_CHANGED = 1
+      ZMSG = 'Warp Boot fired! Jumped to Sector' CURSEC'!'
+      CALL SAVE_DEF_END ; RETURN
+    END
+    IF ZACT = 'B' THEN DO
+      IF DOWN <> 'ROGUE' THEN DO
+        ZMSG = DOWN 'defenses cannot be bribed!'
+        CALL ADD_LOG 'Rd' RD':' DOWN 'refuses all bribes!' ; RD = RD + 1
+        ITERATE
+      END
+      ASK = MAX(500, DFGT * 8)
+      IF ZFIG = '' THEN DO
+      ZMSG = 'Rogues demand' ASK 'cr (enter in Amount).' ; ITERATE ; END
+      IF \DATATYPE(ZFIG,'W') | ZFIG <= 0 | ZFIG > MONEY THEN DO
+        ZMSG = 'Enter bribe between 1 and' MONEY 'credits.' ; ITERATE
+      END
+      B_OK = (ZFIG >= ASK)
+      IF \B_OK & ZFIG >= TRUNC(ASK * 75 / 100) & RANDOM(1,2) = 1 THEN B_OK = 1
+      IF B_OK THEN DO
+        MONEY = MONEY - ZFIG
+        ZMSG = 'Bribe of' ZFIG 'cr accepted! Rogues stand down.'
+        CALL SAVE_DEF_END ; RETURN
+      END
+      HIT = MIN(FIGHTERS, MAX(1, TRUNC(DFGT * RANDOM(5, 12) / 100)))
+      FIGHTERS = FIGHTERS - HIT
+      CALL ADD_LOG 'Rd' RD': Bribe' ZFIG 'cr rejected! -'HIT ,
+        'ftrs (ask ~'ASK').'
+      ZMSG = 'Bribe rejected! Rogues want ~'ASK 'cr.' ; RD = RD + 1
+      IF FIGHTERS <= 0 THEN DO ; CALL HANDLE_DEFEAT 'Rogue Mercenaries'
+      CALL SAVE_DEF_END ; RETURN ; END
+      ITERATE
+    END
+    IF ZACT <> 'A' & ZACT <> 'D' THEN DO
+    ZMSG = 'Choose A, D, B, W, or R.' ; ITERATE ; END
+    IF ZFIG = '' THEN DO
+      IF ZACT = 'D' THEN SENDF = MIN(FIGHTERS, MAX(1, ,
+        TRUNC(FIGHTERS / 2))) ; ELSE SENDF = FIGHTERS
+    END
+    ELSE IF \DATATYPE(ZFIG,'W') | ZFIG < 1 | ZFIG > FIGHTERS THEN DO
+      ZMSG = 'Commit 1 to' FIGHTERS 'fighters.' ; ITERATE
+    END
+    ELSE SENDF = ZFIG
+
+    W = MIN(SENDF, DFGT)
+    IF ZACT = 'D' THEN DO
+      ML = TRUNC(W * RANDOM(15, 35) / 100)
+      DL = MAX(1, TRUNC(W * RANDOM(25, 50) / 100)) ; LBL = 'Defend'
+    END
+    ELSE DO
+      ML = TRUNC(W * RANDOM(30, 60) / 100)
+      DL = MAX(1, TRUNC(W * RANDOM(45, 80) / 100)) ; LBL = 'Attack'
+    END
+    ML = MIN(FIGHTERS, ML) ; DL = MIN(DFGT, DL)
+    FIGHTERS = FIGHTERS - ML ; DFGT = DFGT - DL ; TOT_DL = TOT_DL + DL
+    CALL ADD_LOG 'Rd' RD '('LBL' 'SENDF'): foe -'DL ,
+      '('DFGT' left), you -'ML'.'
+    ZMSG = '' ; RD = RD + 1
+
+    IF DFGT = 0 THEN DO
+      IF DOWN = 'CABAL' THEN DO
+        MONEY = MONEY + 50000
+        CALL TRIO 'ADDNWS' LEFT(TIME(),5) HANDLE ,
+          'smashed the Cabal Stronghold in sec' CURSEC'!'
+        CALL TRIO 'ADDML' UID LEFT(TIME(),5) ,
+          'Imperial Commendation! +50,000 cr bounty!'
+        ZMSG = 'VICTORY! Cabal Stronghold cleared! +50,000 cr bounty!'
+      END
+      ELSE IF DOWN = 'ROGUE' THEN DO
+        BNT = MAX(1000, MIN(15000, INIT_DF * 3)) ; MONEY = MONEY + BNT
+        ZMSG = 'VICTORY! Rogue Mercenaries cleared! +'BNT' cr bounty!'
+      END
+      ELSE ZMSG = 'VICTORY! Cleared' DOWN 'defenses in Sector' CURSEC'!'
+      CALL SAVE_DEF_END ; RETURN
+    END
+    IF FIGHTERS <= 0 THEN DO ; CALL HANDLE_DEFEAT DOWN 'defenses'
+    CALL SAVE_DEF_END ; RETURN ; END
+  END
+
+SAVE_DEF_END:
+  IF DOWN <> 'CABAL' & DOWN <> 'ROGUE' & TOT_DL > 0 THEN
+    CALL TRIO 'ADDML' DOWN LEFT(TIME(),5) HANDLE 'destroyed' TOT_DL ,
+      'fighters in sec' CURSEC'.'
+  CALL TRIO 'PUTDEF' CURSEC DOWN DPOST DFGT DMIN
+  CALL SAVE_ME
+  CALL TRENV 'SET', 'ZMSG', ZMSG
+  RETURN
+
+CHECK_SHIPS:
+  ALLP = TRIO('ALLPLY')
+  IF ALLP = '' THEN RETURN
+  EN.0 = 0
+  REM = ALLP
+  DO WHILE REM <> ''
+    P2 = POS('||', REM)
+    IF P2 > 0 THEN DO ; REC = LEFT(REM, P2 - 1)
+    REM = SUBSTR(REM, P2 + 2) ; END
+    ELSE DO ; REC = REM ; REM = '' ; END
+    PARSE VAR REC EHEAD '|' EH '|' ESH
+    PARSE VAR EHEAD EU ENPC ETM ES EHL EFD EEQ EMT EMON EFG EAR EMI EGN ENK ,
+      EBT ESC
+    IF EU = UID | ESC <> CURSEC | EFG <= 0 THEN ITERATE
+    IF TEAM > 0 & ETM = TEAM THEN ITERATE
+    N = EN.0 + 1 ; EN.N = REC ; EN.0 = N
+  END
+
+  DO I = 1 TO EN.0
+    IF FIGHTERS <= 0 | CURSEC_CHANGED = 1 THEN LEAVE
+    PARSE VAR EN.I EHEAD '|' EH '|' ESH
+    PARSE VAR EHEAD EU ENPC ETM ES EHL EFD EEQ EMT EMON EFG EAR EMI EGN ENK ,
+      EBT ESC
+    BTITLE = 'HOSTILE SHIP INTERCEPT'
+    BR1 = '' ; BR2 = '' ; BR3 = '' ; BR4 = '' ; ZMSG = ''
+    RD = 1 ; INIT_EFG = EFG ; TOT_AH = 0 ; TOT_FH = 0
+
+    DO FOREVER
+      BL1 = EH 'intercepts you in Sector' CURSEC'!'
+      IF ENPC = 'Y' THEN BL2 = ,
+        'A=Attack  D=Defend  B=Bribe  W=Warp Boot  R=Retreat'
+      ELSE BL2 = 'PvP Combat! A=Attack  D=Defend  W=Warp Boot  R=Retreat'
+      BL3 = 'Enter Fighters (A/D) or Credits (B) in Amount, or leave blank.'
+      EFIGHT = EFG ; EARMOR = EAR
+      CALL SHOW_BTL
+
+      IF AID = 'PF3' | AID = 'PF15' | ZACT = 'R' THEN DO
+        IF FIGHTERS >= 1 THEN DO ; FIGHTERS = FIGHTERS - 1
+        ZMSG = 'Disengaged from' EH '(-1 ftr).' ; END
+        ELSE ZMSG = 'Disengaged from' EH'.'
+        CALL SAVE_SHIP_END ; LEAVE
+      END
+      IF ZACT = 'W' THEN DO
+        IF BOOTS <= 0 THEN DO ; ZMSG = 'No Warp Boots onboard!' ; ITERATE
+        END
+        BOOTS = BOOTS - 1
+        CURSEC = ((RANDOM(1, MAXR)-1)*MAXC) + RANDOM(1, MAXC)
+        CURSEC_CHANGED = 1
+        ZMSG = 'Warp Boot fired! Escaped' EH 'to Sector' CURSEC'!'
+        CALL SAVE_SHIP_END ; LEAVE
+      END
+      IF ZACT = 'B' THEN DO
+        IF ENPC <> 'Y' THEN DO ; ZMSG = 'Human pilots cannot be bribed!'
+        ITERATE ; END
+        ASK = MAX(1000, EFG * 6)
+        IF ZFIG = '' THEN DO
+        ZMSG = EH 'demands' ASK 'cr (enter in Amount).' ; ITERATE ; END
+        IF \DATATYPE(ZFIG,'W') | ZFIG <= 0 | ZFIG > MONEY THEN DO
+          ZMSG = 'Enter bribe between 1 and' MONEY 'credits.' ; ITERATE
+        END
+        B_OK = (ZFIG >= ASK)
+        IF \B_OK & ZFIG >= TRUNC(ASK * 75 / 100) & RANDOM(1,2) = 1 THEN ,
+          B_OK = 1
+        IF B_OK THEN DO
+          MONEY = MONEY - ZFIG
+          ZMSG = EH 'accepted your' ZFIG 'cr bribe and broke off!'
+          CALL SAVE_SHIP_END ; LEAVE
+        END
+        HIT = MIN(FIGHTERS, MAX(1, TRUNC(EFG * RANDOM(5, 12) / 100)))
+        FIGHTERS = FIGHTERS - HIT
+        CALL ADD_LOG 'Rd' RD': Bribe' ZFIG 'cr rejected! -'HIT ,
+          'ftrs (ask ~'ASK').'
+        ZMSG = EH 'scoffs at your offer! Wants ~'ASK 'cr.' ; RD = RD + 1
+        IF FIGHTERS <= 0 THEN DO ; CALL HANDLE_DEFEAT EH
+        CALL SAVE_SHIP_END ; LEAVE ; END
+        ITERATE
+      END
+      IF ZACT <> 'A' & ZACT <> 'D' THEN DO
+      ZMSG = 'Choose A, D, B, W, or R.' ; ITERATE ; END
+      IF ZFIG = '' THEN DO
+        IF ZACT = 'D' THEN SENDF = MIN(FIGHTERS, MAX(1, ,
+          TRUNC(FIGHTERS / 2))) ; ELSE SENDF = FIGHTERS
+      END
+      ELSE IF \DATATYPE(ZFIG,'W') | ZFIG < 1 | ZFIG > FIGHTERS THEN DO
+        ZMSG = 'Commit 1 to' FIGHTERS 'fighters.' ; ITERATE
+      END
+      ELSE SENDF = ZFIG
+
+      W = MIN(SENDF, EFG + EAR)
+      IF ZACT = 'D' THEN DO
+        ML = TRUNC(W * RANDOM(15, 35) / 100)
+        TL = MAX(1, TRUNC(W * RANDOM(25, 50) / 100)) ; LBL = 'Defend'
+      END
+      ELSE DO
+        ML = TRUNC(W * RANDOM(30, 60) / 100)
+        TL = MAX(1, TRUNC(W * RANDOM(45, 80) / 100)) ; LBL = 'Attack'
+      END
+      AHIT = MIN(EAR, TL) ; EAR = EAR - AHIT ; TOT_AH = TOT_AH + AHIT
+      FHIT = MIN(EFG, TL - AHIT) ; EFG = EFG - FHIT ; TOT_FH = TOT_FH + FHIT
+      ML = MIN(FIGHTERS, ML) ; FIGHTERS = FIGHTERS - ML
+      CALL ADD_LOG 'Rd' RD '('LBL' 'SENDF'): 'EH ,
+        '-'AHIT'a/-'FHIT'f, you -'ML'f.'
+      ZMSG = '' ; RD = RD + 1
+
+      IF EFG = 0 THEN DO
+        SALV = '' ; MAXH.0=250 ; MAXH.1=300 ; MAXH.2=1500 ; MAXH.3=600
+        MAXH.4=1000
+        SH = MIN(MAX(0, MAXH.SHIP - HOLDS), TRUNC(EHL / 4))
+        HOLDS = HOLDS + SH
+        FREE_S = MAX(0, HOLDS - (FOOD + EQUIP + MATL))
+        SF = MIN(FREE_S, TRUNC(EFD/4)) ; FREE_S = FREE_S - SF
+        SE = MIN(FREE_S, TRUNC(EEQ/4)) ; FREE_S = FREE_S - SE
+        SM = MIN(FREE_S, TRUNC(EMT/4))
+        FOOD=FOOD+SF ; EFD=EFD-SF ; EQUIP=EQUIP+SE ; EEQ=EEQ-SE
+        MATL=MATL+SM ; EMT=EMT-SM
+        IF SH+SF+SE+SM > 0 THEN SALV = ,
+          'Salvaged +'SH'h (F:'SF' E:'SE' M:'SM')!'
+        IF ENPC = 'Y' THEN DO
+          BNT = MAX(1000, MIN(15000, INIT_EFG * 3)) ; MONEY = MONEY + BNT
+          ZMSG = 'VICTORY vs' EH'! +'BNT' cr bounty!' SALV
+        END
+        ELSE ZMSG = 'VICTORY vs' EH'!' SALV
+        CALL SAVE_SHIP_END ; LEAVE
+      END
+      IF FIGHTERS <= 0 THEN DO ; CALL HANDLE_DEFEAT EH
+      CALL SAVE_SHIP_END ; LEAVE ; END
+    END
+  END
+  RETURN
+
+SAVE_SHIP_END:
+  CALL TRIO 'PUTPLY' EU ENPC ETM ES EHL EFD EEQ EMT EMON EFG EAR EMI EGN ,
+    ENK EBT ESC '|'EH'|'ESH
+  IF ENPC = 'N' & (TOT_AH + TOT_FH > 0) THEN
+    CALL TRIO 'ADDML' EU LEFT(TIME(),5) HANDLE 'hit you in sec' CURSEC ,
+      '(-'TOT_AH'a/-'TOT_FH'f).'
+  CALL SAVE_ME
+  CALL TRENV 'SET', 'ZMSG', ZMSG
+  RETURN
+
+HANDLE_DEFEAT:
+  PARSE ARG FOE
+  CURSEC = 5 ; FIGHTERS = 250 ; CURSEC_CHANGED = 1
+  ZMSG = 'Disabled by' FOE'! Emergency tow back to Sol (250 reserve ftrs).'
+  RETURN

@@ -1,0 +1,294 @@
+/* REXX */
+/* ================================================================ */
+/* TRPORT EXEC - PORT TRADING, 3-ROUND HAGGLE, QS/QB & SOL CASINO   */
+/* ================================================================ */
+ARG UID, CURSEC, DIRECT
+UID = STRIP(TRANSLATE(UID)) ; CURSEC = STRIP(CURSEC)
+DIRECT = STRIP(TRANSLATE(DIRECT))
+
+IF DIRECT = 'GAMBLE' THEN DO
+  CALL DO_CASINO ; RETURN 0
+END
+IF DIRECT = 'QS' | DIRECT = 'QB' THEN DO
+  IF LOAD_DATA() <> 0 THEN RETURN 0
+  FREEH = HOLDS - (FOOD + EQUIP + MATL)
+  SF = (PFOOD >= PEQUIP & PFOOD >= PMATL)
+  SE = (PEQUIP > PFOOD & PEQUIP >= PMATL)
+  SM = (PMATL > PFOOD & PMATL > PEQUIP)
+  EFFF = EFF_PRC(FP, PFOOD) ; EFFE = EFF_PRC(EP, PEQUIP)
+  EFFM = EFF_PRC(MP, PMATL)
+  IF DIRECT = 'QS' THEN CALL QUICK_SELL ; ELSE CALL QUICK_BUY
+  CALL TRENV 'SET', 'ZMSG', ZMSG
+  RETURN 0
+END
+
+CALL FSVARS
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+IF LOAD_DATA() <> 0 THEN RETURN 0
+ZMSG = ''
+
+DO FOREVER
+  FREEH = HOLDS - (FOOD + EQUIP + MATL)
+  SF = (PFOOD >= PEQUIP & PFOOD >= PMATL)
+  SE = (PEQUIP > PFOOD & PEQUIP >= PMATL)
+  SM = (PMATL > PFOOD & PMATL > PEQUIP)
+  IF SF THEN FMODE = 'Port Selling' ; ELSE FMODE = 'Port Buying '
+  IF SE THEN EMODE = 'Port Selling' ; ELSE EMODE = 'Port Buying '
+  IF SM THEN MMODE = 'Port Selling' ; ELSE MMODE = 'Port Buying '
+  EFFF = EFF_PRC(FP, PFOOD) ; EFFE = EFF_PRC(EP, PEQUIP)
+  EFFM = EFF_PRC(MP, PMATL)
+
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+    '--------------- PORT TRADING TERMINAL -' LEFT(PRTNAME, 28) '-------'
+  CALL FSDATA PH, WHITE, NORMAL, 3, 3, 70, ,
+    'Commodity       Port Stock     Market          Mkt Price    On Ship'
+  CALL FSDATA P, GREEN, NORMAL, 5, 3, 70, ,
+    '1. Food       ' RIGHT(PFOOD, 10) '   ' FMODE '   ' RIGHT(EFFF, ,
+      7) '    ' RIGHT(FOOD, 7)
+  CALL FSDATA P, GREEN, NORMAL, 6, 3, 70, ,
+    '2. Equipment  ' RIGHT(PEQUIP,10) '   ' EMODE '   ' RIGHT(EFFE, ,
+      7) '    ' RIGHT(EQUIP,7)
+  CALL FSDATA P, GREEN, NORMAL, 7, 3, 70, ,
+    '3. Material   ' RIGHT(PMATL, 10) '   ' MMODE '   ' RIGHT(EFFM, ,
+      7) '    ' RIGHT(MATL, 7)
+
+  CALL FSDATA PH, YELLOW, NORMAL,  9, 3, 40, 'Ship Credits:' MONEY
+  CALL FSDATA PH, YELLOW, NORMAL, 10, 3, 40, 'Free Holds:  ' FREEH '/' HOLDS
+  CALL FSDATA P, GREEN, NORMAL, 12, 3, 72, ,
+    'Action (1-3 Trade/Haggle, S Auto-Sell, B Auto-Buy, K Bank, C Casino):'
+  CALL FSDATA P, GREEN, NORMAL, 13, 3, 10, 'Choice ==>'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 13, 15, 2, '', 'ZSEL'
+
+  CALL FSDATA P, TURQUOISE, NORMAL, 15, 3, 15, 'Shortcuts:'
+  CALL FSDATA PH, WHITE, NORMAL, 16, 5, 55, ,
+    '1 / 2 / 3  - Open 3-Round Trade / Haggle screen'
+  CALL FSDATA PH, WHITE, NORMAL, 17, 5, 55, ,
+    'S          - Auto-Sell ALL cargo this port is buying'
+  CALL FSDATA PH, WHITE, NORMAL, 18, 5, 55, ,
+    'B          - Auto-Buy MAX holds of what port is selling'
+  CALL FSDATA PH, WHITE, NORMAL, 19, 5, 55, ,
+    'K          - Galactic Central Bank (Savings / Loans)'
+  IF CURSEC = 5 THEN
+    CALL FSDATA PH, TURQUOISE, NORMAL, 20, 5, 55, ,
+      "C          - Harry Mudd's Sol Casino"
+
+  CALL FSDATA PH, WHITE, NORMAL, 22, 3, 45, '<ENTER> Execute     <PF3> Undock'
+  CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+  CALL FSCURSOR 13, 15
+  ZSEL = ''
+  CALL FSEWRITE UNLOCK
+  IF AID = 'PF3' | AID = 'PF15' THEN RETURN 0
+
+  ZSEL = STRIP(TRANSLATE(ZSEL))
+  SELECT
+    WHEN ZSEL = 'S' THEN CALL QUICK_SELL
+    WHEN ZSEL = 'B' THEN CALL QUICK_BUY
+    WHEN ZSEL = 'K' THEN DO ; CALL TRBANK UID ; CALL LOAD_DATA ; END
+    WHEN ZSEL = 'C' & CURSEC = 5 THEN DO ; CALL DO_CASINO ; CALL LOAD_DATA
+    END
+    WHEN WORDPOS(ZSEL, '1 2 3') > 0 THEN CALL TRADE_ITEM ZSEL
+    OTHERWISE IF ZSEL <> '' THEN ZMSG = 'Enter 1-3, S, B, K, or C.'
+  END
+END
+
+LOAD_DATA:
+  PR = TRIO('GETPLY' UID)
+  IF PR = 'NOTFOUND' THEN RETURN 4
+  PARSE VAR PR PHEAD '|' PHND '|' PSHP
+  PARSE VAR PHEAD PU PN PT PS HOLDS FOOD EQUIP MATL MONEY PFG PAR PMI PGN ,
+    PNK PBT PSC
+  TR = TRIO('GETPRT' CURSEC)
+  IF TR = 'NOTFOUND' THEN RETURN 4
+  PARSE VAR TR THEAD '|' PRTNAME
+  PARSE VAR THEAD TS TO PFOOD FP PEQUIP EP PMATL MP PBANK
+  PRTNAME = STRIP(PRTNAME)
+  RETURN 0
+
+SAVE_TRADE:
+  CALL TRIO 'PUTPLY' PU PN PT PS HOLDS FOOD EQUIP MATL MONEY PFG PAR PMI ,
+    PGN PNK PBT PSC '|'PHND'|'PSHP
+  CALL TRIO 'PUTPRT' TS TO PFOOD FP PEQUIP EP PMATL MP PBANK '|'PRTNAME
+  RETURN
+
+EFF_PRC:
+  ARG BASE, STK
+  CLAMP = MIN(500000, MAX(0, STK))
+  DELTA = TRUNC(((250000 - CLAMP) * 25) / 250000)
+  RETURN MAX(10, TRUNC((BASE * (100 + DELTA)) / 100))
+
+QUICK_SELL:
+  SOLD = 0 ; EARN = 0
+  IF \SF & FOOD > 0 THEN DO
+    EARN = EARN + FOOD * EFFF ; PFOOD = PFOOD + FOOD ; SOLD = SOLD + FOOD
+    FOOD = 0
+  END
+  IF \SE & EQUIP > 0 THEN DO
+    EARN = EARN + EQUIP * EFFE ; PEQUIP = PEQUIP + EQUIP
+    SOLD = SOLD + EQUIP ; EQUIP = 0
+  END
+  IF \SM & MATL > 0 THEN DO
+    EARN = EARN + MATL * EFFM ; PMATL = PMATL + MATL ; SOLD = SOLD + MATL
+    MATL = 0
+  END
+  IF SOLD = 0 THEN DO ; ZMSG = 'No cargo onboard that this port buys.'
+  RETURN ; END
+  MONEY = MONEY + EARN ; CALL SAVE_TRADE
+  ZMSG = 'Sold' SOLD 'holds for' EARN 'credits!'
+  RETURN
+
+QUICK_BUY:
+  IF FREEH <= 0 THEN DO ; ZMSG = 'Cargo holds are already full!' ; RETURN
+  END
+  SELECT
+    WHEN SF THEN DO ; CN = 'Food' ; BP = EFFF ; PS = PFOOD ; END
+    WHEN SE THEN DO ; CN = 'Equipment' ; BP = EFFE ; PS = PEQUIP ; END
+    OTHERWISE DO ; CN = 'Material' ; BP = EFFM ; PS = PMATL ; END
+  END
+  QTY = MIN(FREEH, MIN(PS, TRUNC(MONEY / BP)))
+  IF QTY <= 0 THEN DO ; ZMSG = 'Cannot buy' CN '(credits or stock).'
+  RETURN ; END
+  COST = QTY * BP ; MONEY = MONEY - COST
+  SELECT
+    WHEN SF THEN DO ; PFOOD = PFOOD - QTY ; FOOD = FOOD + QTY ; END
+    WHEN SE THEN DO ; PEQUIP = PEQUIP - QTY ; EQUIP = EQUIP + QTY ; END
+    OTHERWISE DO ; PMATL = PMATL - QTY ; MATL = MATL + QTY ; END
+  END
+  CALL SAVE_TRADE
+  ZMSG = 'Bought' QTY CN 'for' COST 'credits!'
+  RETURN
+
+TRADE_ITEM:
+  ARG PROD
+  SELECT
+    WHEN PROD = 1 THEN DO ; CN='Food' ; IS_S=SF ; BP=EFFF ; PS=PFOOD
+    SC=FOOD ; END
+    WHEN PROD = 2 THEN DO ; CN='Equipment' ; IS_S=SE ; BP=EFFE ; PS=PEQUIP
+    SC=EQUIP ; END
+    OTHERWISE DO ; CN='Material' ; IS_S=SM ; BP=EFFM ; PS=PMATL ; SC=MATL
+    END
+  END
+  IF IS_S THEN DO
+    ACTLBL = 'BUYING' CN 'FROM' PRTNAME
+    MAXQTY = MIN(FREEH, MIN(PS, TRUNC(MONEY / BP)))
+    THINT = 'Lower price to haggle for a discount (3 rounds max).'
+  END
+  ELSE DO
+    ACTLBL = 'SELLING' CN 'TO' PRTNAME ; MAXQTY = SC
+    THINT = 'Raise price to haggle for more credits (3 rounds max).'
+  END
+  IF MAXQTY <= 0 THEN DO ; ZMSG = 'Nothing available to trade for' CN'.'
+  RETURN ; END
+
+  M_PRC = BP ; ZQTY = MAXQTY ; ZPRC = M_PRC ; HROUND = 1 ; ZMSG = ''
+  DO FOREVER
+    IF HROUND >= 3 THEN OFFERLN = M_PRC 'cr/unit (FINAL OFFER 3/3)'
+    ELSE OFFERLN = M_PRC 'cr/unit (Round' HROUND'/3)'
+    CALL FSRESET
+    CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, '--------------- 'LEFT(ACTLBL, ,
+      54)' -------'
+    CALL FSDATA PH, WHITE, NORMAL, 3, 3, 70, 'Port Offer:    ' OFFERLN
+    CALL FSDATA PH, WHITE, NORMAL, 4, 3, 40, 'Max Available: ' MAXQTY 'units'
+    CALL FSDATA PH, YELLOW, NORMAL, 5, 3, 40, 'Ship Credits:  ' MONEY
+    CALL FSDATA P, TURQUOISE, NORMAL, 7, 3, 72, THINT
+    CALL FSDATA P, GREEN, NORMAL,  9, 3, 14, 'Quantity:'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE,  9, 19, 10, ZQTY, 'ZQTY'
+    CALL FSDATA P, GREEN, NORMAL, 10, 3, 14, 'Unit Price:'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 10, 19, 10, ZPRC, 'ZPRC'
+    CALL FSDATA PH, WHITE, NORMAL, 22, 3, 60, ,
+      '<ENTER> Make Offer / Execute Trade   <PF3> Back'
+    CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+    CALL FSCURSOR 10, 19
+    CALL FSEWRITE UNLOCK
+    IF AID = 'PF3' | AID = 'PF15' THEN DO ; ZMSG = '' ; RETURN ; END
+
+    ZQTY = STRIP(ZQTY) ; ZPRC = STRIP(ZPRC)
+    IF \DATATYPE(ZQTY,'W') | ZQTY < 1 | ZQTY > MAXQTY THEN DO
+      ZMSG = 'Quantity must be 1 to' MAXQTY'.' ; ITERATE
+    END
+    IF \DATATYPE(ZPRC,'W') | ZPRC < 1 THEN DO
+      ZMSG = 'Unit price must be a positive integer.' ; ITERATE
+    END
+    TOT = ZQTY * ZPRC
+    IF IS_S THEN DO
+      IF TOT > MONEY THEN DO ; ZMSG = 'Total exceeds your credits.'
+      ITERATE ; END
+      WLOW = TRUNC(BP * 0.72)
+      IF ZPRC < WLOW THEN DO
+      ZMSG = "Too low! We'll scalp them to the Federation!" ; RETURN ; END
+      IF ZPRC < M_PRC THEN DO
+        IF HROUND >= 3 THEN DO ; ZMSG = 'Deal collapsed! No sale.'
+        RETURN ; END
+        M_PRC = MAX(WLOW, TRUNC((M_PRC * 7 + ZPRC * 3) / 10))
+        ZPRC = M_PRC ; HROUND = HROUND + 1
+        ZMSG = 'Not quite... Counter-offer:' M_PRC 'cr/unit.' ; ITERATE
+      END
+      MONEY = MONEY - TOT
+      SELECT
+        WHEN PROD = 1 THEN DO ; PFOOD = PS - ZQTY ; FOOD = SC + ZQTY ; END
+        WHEN PROD = 2 THEN DO ; PEQUIP = PS - ZQTY ; EQUIP = SC + ZQTY ; END
+        OTHERWISE DO ; PMATL = PS - ZQTY ; MATL = SC + ZQTY ; END
+      END
+      CALL SAVE_TRADE ; ZMSG = 'Bought' ZQTY CN 'for' TOT 'credits!' ; RETURN
+    END
+    ELSE DO
+      WHI = TRUNC(BP * 1.28)
+      IF ZPRC > WHI THEN DO
+      ZMSG = "Too high! We'll buy from Orion Traders!" ; RETURN ; END
+      IF ZPRC > M_PRC THEN DO
+        IF HROUND >= 3 THEN DO ; ZMSG = 'Deal collapsed! No purchase.'
+        RETURN ; END
+        M_PRC = MIN(WHI, TRUNC((M_PRC * 7 + ZPRC * 3) / 10))
+        ZPRC = M_PRC ; HROUND = HROUND + 1
+        ZMSG = 'Too steep... Counter-offer:' M_PRC 'cr/unit.' ; ITERATE
+      END
+      MONEY = MONEY + TOT
+      SELECT
+        WHEN PROD = 1 THEN DO ; PFOOD = PS + ZQTY ; FOOD = SC - ZQTY ; END
+        WHEN PROD = 2 THEN DO ; PEQUIP = PS + ZQTY ; EQUIP = SC - ZQTY ; END
+        OTHERWISE DO ; PMATL = PS + ZQTY ; MATL = SC - ZQTY ; END
+      END
+      CALL SAVE_TRADE ; ZMSG = 'Sold' ZQTY CN 'for' TOT 'credits!' ; RETURN
+    END
+  END
+
+DO_CASINO:
+  CALL FSVARS
+  P = PROTECT ; PH = PROTECT + HIGHLIGHT
+  PR = TRIO('GETPLY' UID)
+  PARSE VAR PR PHEAD '|' PHND '|' PSHP
+  PARSE VAR PHEAD PU PN PT PS HOLDS FOOD EQUIP MATL MONEY PFG PAR PMI PGN ,
+    PNK PBT PSC
+  ZMSG = ''
+  DO FOREVER
+    CALL FSRESET
+    CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+      "---------------- HARRY MUDD'S SOL STARPORT CASINO ----------------"
+    CALL FSDATA P, TURQUOISE, NORMAL, 3, 3, 72, ,
+      '"Step right up, Captain! Double your credits on a 50/50 toss!"'
+    CALL FSDATA PH, YELLOW, NORMAL, 5, 3, 40, 'Your Ship Credits:' MONEY
+    CALL FSDATA P, GREEN, NORMAL,  8, 3, 18, 'Wager (credits):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 8, 22, 12, '0', 'ZWAGER'
+    CALL FSDATA PH, WHITE, NORMAL, 22, 3, 55, ,
+      '<ENTER> Roll the Dice     <PF3> Walk Away'
+    CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+    CALL FSCURSOR 8, 22
+    CALL FSEWRITE UNLOCK
+    IF AID = 'PF3' | AID = 'PF15' THEN RETURN
+    ZWAGER = STRIP(ZWAGER)
+    IF \DATATYPE(ZWAGER,'W') | ZWAGER <= 0 THEN DO
+      ZMSG = 'Enter a positive wager (or PF3 to walk away).' ; ITERATE
+    END
+    IF ZWAGER > MONEY THEN DO
+    ZMSG = "Mudd laughs: 'You're not that rich!'" ; ITERATE ; END
+    IF RANDOM(1, 2) = 1 THEN DO
+      MONEY = MONEY - ZWAGER
+      ZMSG = 'You lost' ZWAGER 'cr. Mudd pockets your wager...'
+    END
+    ELSE DO
+      MONEY = MONEY + ZWAGER
+      ZMSG = 'VICTORY! You won' ZWAGER 'cr! Mudd looks grim...'
+    END
+    CALL TRIO 'PUTPLY' PU PN PT PS HOLDS FOOD EQUIP MATL MONEY PFG PAR PMI ,
+      PGN PNK PBT PSC '|'PHND'|'PSHP
+  END

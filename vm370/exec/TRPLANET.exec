@@ -1,0 +1,290 @@
+/* REXX */
+/* ================================================================ */
+/* TRPLANET EXEC - PLANET CONTROL, PROD, TAKE ALL & INVASION        */
+/* ================================================================ */
+ARG UID, CURSEC, MAXC
+UID = STRIP(TRANSLATE(UID)) ; CURSEC = STRIP(CURSEC)
+IF MAXC = '' THEN MAXC = 100
+IN_SAFE = (TRUNC((CURSEC-1)/MAXC)+1 <= 2 & ((CURSEC-1)//MAXC)+1 <= 11)
+
+CALL FSVARS
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+IF LOAD_ALL() <> 0 THEN RETURN 0
+
+IF \IN_SAFE & POWN <> '-' & POWN <> 'FED' & POWN <> UID THEN DO
+  IF (PPOST_C = '3' | PPOST_C = '4') & PFIGHT > 0 THEN DO
+    IF INVADE() = 0 THEN RETURN 0
+  END
+END
+
+ZMSG = ''
+DO FOREVER
+  FREEH = HOLDS - (FOOD + EQUIP + MATL)
+  SELECT
+    WHEN PPOST_C = '4' THEN PPOST = 'HOSTILE'
+    WHEN PPOST_C = '3' THEN PPOST = 'TEAM DEFENSIVE'
+    WHEN PPOST_C = '2' THEN PPOST = 'NEGOTIATING'
+    WHEN PPOST_C = '1' THEN PPOST = 'FRIENDLY'
+    OTHERWISE PPOST = 'OPEN'
+  END
+  OWN_SHOW = POWN ; IF OWN_SHOW = '-' THEN OWN_SHOW = 'Unclaimed'
+
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+    '--------------- PLANET SURFACE: 'LEFT(PLNNAME, 28)' --------------'
+  CALL FSDATA P, TURQUOISE, NORMAL, 3, 3, 34, 'Owner:   ' OWN_SHOW
+  CALL FSDATA P, TURQUOISE, NORMAL, 3, 40, 36, 'Posture: ' PPOST
+  CALL FSDATA PH, WHITE, NORMAL, 5, 3, 72, ,
+    'Resource        On Planet        On Ship         Prod Level'
+  CALL FSDATA P, GREEN, NORMAL,  6, 3, 72, ,
+    '1. Food       ' RIGHT(PFOOD,10) '   ' RIGHT(FOOD,10) '      ' PRODF'/10'
+  CALL FSDATA P, GREEN, NORMAL,  7, 3, 72, ,
+    '2. Equipment  ' RIGHT(PEQUIP,10)'   ' RIGHT(EQUIP,10)'      ' PRODE'/20'
+  CALL FSDATA P, GREEN, NORMAL,  8, 3, 72, ,
+    '3. Material   ' RIGHT(PMATL,10) '   ' RIGHT(MATL,10) '      ' PRODM'/30'
+  CALL FSDATA P, GREEN, NORMAL,  9, 3, 72, ,
+    '4. Credits    ' RIGHT(PMONEY,10)'   ' RIGHT(MONEY,10)
+  CALL FSDATA P, GREEN, NORMAL, 10, 3, 72, ,
+    '5. Fighters   ' RIGHT(PFIGHT,10)'   ' RIGHT(FIGHTERS,10)
+  CALL FSDATA P, GREEN, NORMAL, 11, 3, 72, ,
+    '6. Mines      ' RIGHT(PMINES,10)'   ' RIGHT(MINES,10)
+  CALL FSDATA P, GREEN, NORMAL, 12, 3, 72, ,
+    '7. Genesis    ' RIGHT(PGENDV,10)'   ' RIGHT(GENDEV,10)
+
+  CALL FSDATA PH, YELLOW, NORMAL, 14, 3, 72, ,
+    'Free Holds:' FREEH'/'HOLDS ,
+      ' | C=Claim  H=Buy Holds  D=Posture  I=Invest  A=TakeAll  X=Destroy'
+  CALL FSDATA P, GREEN, NORMAL, 16, 3, 14, 'Action (1-7/C..):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 16, 21, 2, '', 'ZSEL'
+  CALL FSDATA P, GREEN, NORMAL, 16, 26, 11, 'Mode(T/L):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 16, 38, 2, 'T', 'ZACT'
+  CALL FSDATA P, GREEN, NORMAL, 16, 43, 9, 'Amt/Val:'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 16, 53, 22, '', 'ZAMT'
+
+  CALL FSDATA PH, WHITE, NORMAL, 22, 3, 55, ,
+    '<ENTER> Execute     <PF3> Blast Off to Orbit'
+  CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+  CALL FSCURSOR 16, 21
+  ZSEL = '' ; ZACT = 'T' ; ZAMT = ''
+  CALL FSEWRITE UNLOCK
+  IF AID = 'PF3' | AID = 'PF15' THEN RETURN 0
+
+  ZSEL = STRIP(TRANSLATE(ZSEL)) ; ZACT = STRIP(TRANSLATE(ZACT))
+  ZAMT = STRIP(ZAMT)
+  SELECT
+    WHEN WORDPOS(ZSEL, '1 2 3 4 5 6 7') > 0 THEN CALL DO_XFER ZSEL
+    WHEN ZSEL = 'C' THEN CALL DO_CLAIM
+    WHEN ZSEL = 'H' THEN CALL DO_HOLDS
+    WHEN ZSEL = 'D' THEN CALL DO_POSTURE
+    WHEN ZSEL = 'I' THEN CALL DO_INVEST
+    WHEN ZSEL = 'A' THEN CALL DO_TAKEALL
+    WHEN ZSEL = 'X' THEN DO ; IF DO_DESTROY() = 1 THEN RETURN 0 ; END
+    OTHERWISE IF ZSEL <> '' THEN ZMSG = 'Enter 1-7 or C/H/D/I/A/X.'
+  END
+END
+
+LOAD_ALL:
+  PR = TRIO('GETPLY' UID)
+  IF PR = 'NOTFOUND' THEN RETURN 4
+  PARSE VAR PR PHEAD '|' HANDLE '|' SHNAME
+  PARSE VAR PHEAD PU PN PT SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ARMOR ,
+    MINES GENDEV NUKES BOOTS PSC
+  LR = TRIO('GETPLN' CURSEC)
+  IF LR = 'NOTFOUND' THEN RETURN 4
+  PARSE VAR LR LHEAD '|' PLNNAME
+  PARSE VAR LHEAD LS POWN PPOST_C PFIGHT PMINES PGENDV PFOOD PEQUIP PMATL ,
+    PMONEY PRODF PRODE PRODM
+  HANDLE = STRIP(HANDLE) ; PLNNAME = STRIP(PLNNAME) ; POWN = STRIP(POWN)
+  RETURN 0
+
+SAVE_BOTH:
+  CALL TRIO 'PUTPLY' PU PN PT SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS PSC '|'HANDLE'|'SHNAME
+  CALL TRIO 'PUTPLN' CURSEC POWN PPOST_C PFIGHT PMINES PGENDV PFOOD PEQUIP ,
+    PMATL PMONEY PRODF PRODE PRODM '|'PLNNAME
+  RETURN
+
+CAN_ACC:
+  IF POWN = '-' | POWN = UID THEN RETURN 1
+  ZMSG = 'Access denied: planet is owned by' POWN'.' ; RETURN 0
+
+DO_XFER:
+  ARG ITM
+  IF \CAN_ACC() THEN RETURN
+  IS_C = (ITM <= 3)
+  SELECT
+    WHEN ITM=1 THEN DO ; IN='Food'     ; PV=PFOOD  ; SV=FOOD     ; END
+    WHEN ITM=2 THEN DO ; IN='Equipment'; PV=PEQUIP ; SV=EQUIP    ; END
+    WHEN ITM=3 THEN DO ; IN='Material' ; PV=PMATL  ; SV=MATL     ; END
+    WHEN ITM=4 THEN DO ; IN='Credits'  ; PV=PMONEY ; SV=MONEY    ; END
+    WHEN ITM=5 THEN DO ; IN='Fighters' ; PV=PFIGHT ; SV=FIGHTERS ; END
+    WHEN ITM=6 THEN DO ; IN='Mines'    ; PV=PMINES ; SV=MINES    ; END
+    OTHERWISE       DO ; IN='Genesis'  ; PV=PGENDV ; SV=GENDEV   ; END
+  END
+  IF ZACT <> 'L' THEN ZACT = 'T'
+  IF ZAMT = '' THEN DO
+    IF ZACT = 'T' THEN DO ; IF IS_C THEN AMT = MIN(PV, FREEH)
+    ELSE AMT = PV ; END
+    ELSE AMT = SV
+  END
+  ELSE AMT = ZAMT
+  IF \DATATYPE(AMT,'W') | AMT <= 0 THEN DO
+  ZMSG = 'Nothing to transfer for' IN'.' ; RETURN ; END
+  IF ZACT = 'T' THEN DO
+    IF AMT > PV | (IS_C & AMT > FREEH) THEN DO
+    ZMSG = 'Exceeds planet stock or free holds.' ; RETURN ; END
+    NP = PV - AMT ; NS = SV + AMT ; ZMSG = 'Loaded' AMT IN 'onto your ship.'
+  END
+  ELSE DO
+    IF AMT > SV THEN DO ; ZMSG = 'Not enough' IN 'onboard.' ; RETURN ; END
+    NP = PV + AMT ; NS = SV - AMT ; ZMSG = 'Stored' AMT IN 'on the planet.'
+  END
+  SELECT
+    WHEN ITM=1 THEN DO ; PFOOD=NP  ; FOOD=NS     ; END
+    WHEN ITM=2 THEN DO ; PEQUIP=NP ; EQUIP=NS    ; END
+    WHEN ITM=3 THEN DO ; PMATL=NP  ; MATL=NS     ; END
+    WHEN ITM=4 THEN DO ; PMONEY=NP ; MONEY=NS    ; END
+    WHEN ITM=5 THEN DO ; PFIGHT=NP ; FIGHTERS=NS ; END
+    WHEN ITM=6 THEN DO ; PMINES=NP ; MINES=NS    ; END
+    OTHERWISE       DO ; PGENDV=NP ; GENDEV=NS   ; END
+  END
+  CALL SAVE_BOTH
+  RETURN
+
+DO_CLAIM:
+  IF IN_SAFE | POWN = 'FED' THEN DO
+  ZMSG = 'Safe Zone worlds cannot be claimed.' ; RETURN ; END
+  IF POWN <> '-' & POWN <> UID THEN DO ; ZMSG = 'Already owned by' POWN'.'
+  RETURN ; END
+  POWN = UID ; IF ZAMT <> '' THEN PLNNAME = LEFT(ZAMT, 30)
+  CALL SAVE_BOTH
+  ZMSG = 'You now own' PLNNAME'! (Pass new name in Amt to rename.)'
+  RETURN
+
+DO_HOLDS:
+  MAXH.0 = 250 ; MAXH.1 = 300 ; MAXH.2 = 1500 ; MAXH.3 = 600 ; MAXH.4 = 1000
+  ROOM = MAX(0, MAXH.SHIP - HOLDS) ; PRC = 250
+  IF ZAMT = '' THEN ADDH = MIN(ROOM, TRUNC(MONEY / PRC)) ; ELSE ADDH = ZAMT
+  IF \DATATYPE(ADDH,'W') | ADDH <= 0 | ADDH > ROOM THEN DO
+    ZMSG = 'Can add 1-'ROOM 'holds at' PRC 'cr each.' ; RETURN
+  END
+  COST = ADDH * PRC ; IF COST > MONEY THEN DO
+  ZMSG = 'Need' COST 'credits.' ; RETURN ; END
+  MONEY = MONEY - COST ; HOLDS = HOLDS + ADDH ; CALL SAVE_BOTH
+  ZMSG = 'Installed +'ADDH 'cargo holds for' COST 'credits!'
+  RETURN
+
+DO_POSTURE:
+  IF POWN <> UID THEN DO ; ZMSG = 'Only owner can set posture.' ; RETURN ; END
+  IF WORDPOS(ZAMT, '0 1 2 3 4') = 0 THEN DO
+    ZMSG = 'Put posture 0(Open) 1(Frnd) 2(Neg) 3(Team) 4(Host) in Amt.'
+    RETURN
+  END
+  PPOST_C = ZAMT ; CALL SAVE_BOTH ; ZMSG = 'Posture updated to' PPOST_C'.'
+  RETURN
+
+DO_INVEST:
+  IF \CAN_ACC() THEN RETURN
+  IF IN_SAFE | POWN = 'FED' THEN DO
+  ZMSG = 'Safe Zone worlds cannot be developed.' ; RETURN ; END
+  IF WORDPOS(ZACT, '1 2 3') = 0 THEN DO
+    ZMSG = 'Set Mode=1(Food 500) 2(Eqp 700) 3(Mat 100) & Amt=levels.' ; RETURN
+  END
+  LVL = ZAMT ; IF LVL = '' THEN LVL = 1
+  IF \DATATYPE(LVL,'W') | LVL <= 0 THEN DO ; ZMSG = 'Invalid levels.'
+  RETURN ; END
+  SELECT
+    WHEN ZACT = '1' THEN DO ; UC=500 ; CP=PRODF ; MP=10 ; CN='Food' ; END
+    WHEN ZACT = '2' THEN DO ; UC=700 ; CP=PRODE ; MP=20 ; CN='Equip' ; END
+    OTHERWISE DO ; UC=100 ; CP=PRODM ; MP=30 ; CN='Matl' ; END
+  END
+  IF CP + LVL > MP THEN DO ; ZMSG = CN 'prod max is' MP'.' ; RETURN ; END
+  COST = UC * LVL ; IF COST > MONEY THEN DO
+  ZMSG = 'Need' COST 'credits.' ; RETURN ; END
+  MONEY = MONEY - COST
+  SELECT
+    WHEN ZACT = '1' THEN PRODF = CP + LVL
+    WHEN ZACT = '2' THEN PRODE = CP + LVL
+    OTHERWISE PRODM = CP + LVL
+  END
+  CALL SAVE_BOTH
+  ZMSG = 'Upgraded' CN 'production +'LVL 'for' COST 'credits!'
+  RETURN
+
+DO_TAKEALL:
+  IF \CAN_ACC() THEN RETURN
+  IF FREEH <= 0 THEN DO ; ZMSG = 'Cargo holds are full!' ; RETURN ; END
+  TE = MIN(FREEH, PEQUIP) ; FREEH = FREEH - TE ; PEQUIP = PEQUIP - TE
+  EQUIP = EQUIP + TE
+  TM = MIN(FREEH, PMATL)  ; FREEH = FREEH - TM ; PMATL  = PMATL  - TM
+  MATL  = MATL  + TM
+  TF = MIN(FREEH, PFOOD)  ; FREEH = FREEH - TF ; PFOOD  = PFOOD  - TF
+  FOOD  = FOOD  + TF
+  IF TE + TM + TF = 0 THEN DO ; ZMSG = 'No cargo on planet.' ; RETURN ; END
+  CALL SAVE_BOTH ; ZMSG = 'Loaded Eqp:'TE 'Mat:'TM 'Food:'TF'.'
+  RETURN
+
+DO_DESTROY:
+  IF IN_SAFE | POWN = 'FED' THEN DO
+  ZMSG = 'Federation worlds cannot be destroyed!' ; RETURN 0 ; END
+  IF FIGHTERS < 50 THEN DO
+  ZMSG = 'Need at least 50 fighters (30 losses).' ; RETURN 0 ; END
+  IF TRANSLATE(ZAMT) <> 'YES' THEN DO
+    ZMSG = 'Type YES in Amt with Action=X to confirm planet destruction!'
+    RETURN 0
+  END
+  FIGHTERS = FIGHTERS - 30
+  CALL TRIO 'PUTPLY' PU PN PT SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS PSC '|'HANDLE'|'SHNAME
+  CALL TRIO 'DELPLN' CURSEC
+  CALL TRIO 'ADDML' UID LEFT(TIME(),5) ,
+    'Imperial Command: Do that again and we dispatch War Rocket Ajax!'
+  CALL TRIO 'ADDNWS' LEFT(TIME(),5) HANDLE 'destroyed planet' PLNNAME ,
+    'in sec' CURSEC'!'
+  ZMSG = 'Planet' PLNNAME 'obliterated! Lost 30 fighters.'
+  CALL TRENV 'SET', 'ZMSG', ZMSG
+  RETURN 1
+
+INVADE:
+  ZMSG = ''
+  DO FOREVER
+    CALL FSRESET
+    CALL FSDATA PH, RED, NORMAL, 1, 1, 78, ,
+      '--------------- PLANETARY INVASION: 'LEFT(PLNNAME, 28)' -----------'
+    CALL FSDATA PH, YELLOW, NORMAL, 3, 3, 72, ,
+      'Defender:' POWN ' | Planetary Fighters:' PFIGHT
+    CALL FSDATA P, GREEN, NORMAL, 5, 3, 72, ,
+      'Your Fighters:' FIGHTERS ' | Your Nukes:' NUKES
+    CALL FSDATA P, GREEN, NORMAL, 8, 3, 36, ,
+      'Action (F=Fight, N=Nuke, R=Retreat):'
+    CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 8, 41, 2, 'F', 'ZACT'
+    CALL FSDATA PH, WHITE, NORMAL, 22, 3, 50, ,
+      '<ENTER> Attack     <PF3> Retreat'
+    CALL FSDATA PH, RED, NORMAL, 23, 3, 75, ZMSG
+    CALL FSCURSOR 8, 41
+    CALL FSEWRITE UNLOCK
+    ZACT = STRIP(TRANSLATE(ZACT))
+    IF AID = 'PF3' | AID = 'PF15' | ZACT = 'R' THEN RETURN 0
+    IF ZACT = 'N' THEN DO
+      IF NUKES <= 0 THEN DO ; ZMSG = 'No Nukes onboard!' ; ITERATE ; END
+      NUKES = NUKES - 1 ; K = MAX(1, TRUNC(PFIGHT * RANDOM(40, 60) / 100))
+      PFIGHT = MAX(0, PFIGHT - K)
+      ZMSG = 'Nuke hit! Destroyed' K 'planetary fighters!'
+    END
+    ELSE DO
+      IF FIGHTERS <= 0 THEN DO ; ZMSG = 'No fighters left!' ; ITERATE ; END
+      W = MIN(FIGHTERS, PFIGHT)
+      ML = TRUNC(W * RANDOM(35, 65) / 100)
+      PL = TRUNC(W * RANDOM(45, 80) / 100)
+      FIGHTERS = MAX(0, FIGHTERS - ML) ; PFIGHT = MAX(0, PFIGHT - PL)
+      ZMSG = 'Assault: destroyed' PL 'enemy, lost' ML 'fighters.'
+    END
+    IF PFIGHT = 0 THEN DO
+      OLD = POWN ; POWN = UID ; PPOST_C = '0' ; CALL SAVE_BOTH
+      CALL TRIO 'ADDML' OLD LEFT(TIME(),5) HANDLE 'conquered your planet' ,
+        PLNNAME'!'
+      CALL TRIO 'ADDNWS' LEFT(TIME(),5) HANDLE 'conquered planet' PLNNAME'!'
+      ZMSG = 'Victory! You conquered' PLNNAME'!' ; RETURN 1
+    END
+    CALL SAVE_BOTH
+  END

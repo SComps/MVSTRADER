@@ -1,0 +1,41 @@
+/* REXX */
+/* ================================================================ */
+/* TRENV EXEC - NATIVE VM/370 R6/CE SESSION VARIABLE STORE          */
+/* Replaces VM/SP GLOBALV using a tiny TRENV DATA A file on A-disk. */
+/* Usage:                                                           */
+/*   CALL TRENV 'SET', 'KEY', 'VALUE'                               */
+/*   val = TRENV('GET', 'KEY')                                      */
+/* ================================================================ */
+PARSE ARG OP, KEY, VAL
+OP  = TRANSLATE(STRIP(OP))
+KEY = TRANSLATE(STRIP(KEY))
+IF KEY = '' THEN RETURN ''
+
+DROP L.
+L.0 = 0
+ADDRESS COMMAND 'STATE TRENV DATA A'
+IF RC = 0 THEN
+  ADDRESS COMMAND 'EXECIO * DISKR TRENV DATA A (FINIS STEM L.'
+
+IF OP = 'GET' THEN DO
+  DO I = 1 TO L.0
+    IF TRANSLATE(WORD(L.I, 1)) = KEY THEN
+      RETURN STRIP(SUBWORD(L.I, 2))
+  END
+  RETURN ''
+END
+
+/* SET */
+FOUND = 0
+DO I = 1 TO L.0
+  IF TRANSLATE(WORD(L.I, 1)) = KEY THEN DO
+    L.I = KEY VAL ; FOUND = 1 ; LEAVE
+  END
+END
+IF FOUND = 0 THEN DO
+  N = L.0 + 1 ; L.N = KEY VAL ; L.0 = N
+END
+ADDRESS COMMAND 'STATE TRENV DATA A'
+IF RC = 0 THEN ADDRESS COMMAND 'ERASE TRENV DATA A'
+ADDRESS COMMAND 'EXECIO' L.0 'DISKW TRENV DATA A 1 V (FINIS STEM L.'
+RETURN ''

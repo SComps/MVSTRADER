@@ -1,0 +1,207 @@
+/* REXX */
+/* ================================================================ */
+/* TRSHIP EXEC - SHIPYARD, ARMOR, GENESIS, DEFENSES & MR. KENT      */
+/* ================================================================ */
+ARG UID, CURSEC, MAXC
+UID = STRIP(TRANSLATE(UID)) ; CURSEC = STRIP(CURSEC)
+IF MAXC = '' THEN MAXC = 100
+IN_SAFE = (TRUNC((CURSEC-1)/MAXC)+1 <= 2 & ((CURSEC-1)//MAXC)+1 <= 11)
+
+CALL FSVARS
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+CALL LOAD_SHIP
+ZMSG = ''
+
+DO FOREVER
+  CALL HULL_INFO SHIP
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL, 1, 1, 78, ,
+    '--------------- SHIPYARD & WEAPONS CONTROL ('LEFT(SHNAME, 24)') --------'
+  CALL FSDATA PH, YELLOW, NORMAL, 3, 3, 36, 'Ship Credits:' MONEY
+  CALL FSDATA P, TURQUOISE, NORMAL, 3, 42, 34, 'Hull:' SHCLASS
+  CALL FSDATA P, GREEN, NORMAL, 4, 3, 36, 'Holds:   ' HOLDS'/'MAXH
+  CALL FSDATA P, GREEN, NORMAL, 4, 42, 34, 'Fighters:' FIGHTERS'/'MAXF
+  CALL FSDATA P, GREEN, NORMAL, 5, 3, 36, 'Armor:   ' ARMOR'/'MAXA
+  CALL FSDATA P, GREEN, NORMAL, 5, 42, 34, ,
+    'Mines:' MINES ' Gen:' GENDEV ' Nk:' NUKES ' Bt:' BOOTS
+
+  CALL FSDATA PH, WHITE, NORMAL,  7, 3, 72, ,
+    '1. Upgrade Hull  Sub: 1=Scout(100k) 2=Frgt(250k) 3=Corv(450k) 4=Drd(1.2M)'
+  CALL FSDATA PH, WHITE, NORMAL,  8, 3, 72, ,
+    '2. Armory        Sub: Qty  Extra: F(5cr) M(250cr) A(100cr)'
+  CALL FSDATA PH, WHITE, NORMAL,  9, 3, 72, ,
+    '3. Specials      Sub: 1=Genesis(25k) 2=Nuke(15k) 3=Boot(5k) Extra: Qty'
+  CALL FSDATA PH, WHITE, NORMAL, 10, 3, 72, ,
+    '4. Launch Genesis Device (creates planet in current sector; Extra=Name)'
+  CALL FSDATA PH, WHITE, NORMAL, 11, 3, 72, ,
+    '5. Sector Defenses       Sub: +/-Fighters  Extra: +/-Mines'
+  CALL FSDATA PH, WHITE, NORMAL, 12, 3, 72, ,
+    '6. Rename Ship           Extra: New Ship Name'
+
+  CALL FSDATA P, GREEN, NORMAL, 14, 3, 13, 'Option (1-6):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 14, 17, 2, '', 'ZSEL'
+  CALL FSDATA P, GREEN, NORMAL, 14, 22, 11, 'Sub/Qty:'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 14, 34, 8, '', 'ZQTY'
+  CALL FSDATA P, GREEN, NORMAL, 14, 45, 7, 'Extra:'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 14, 53, 24, '', 'ZPARM'
+
+  CALL FSDATA PH, WHITE, NORMAL, 22, 3, 55, ,
+    '<ENTER> Execute     <PF3> Return to Ship Status'
+  CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+  CALL FSCURSOR 14, 17
+  ZSEL = '' ; ZQTY = '' ; ZPARM = ''
+  CALL FSEWRITE UNLOCK
+  IF AID = 'PF3' | AID = 'PF15' THEN RETURN 0
+
+  ZSEL = STRIP(ZSEL) ; ZQTY = STRIP(ZQTY) ; ZPARM = STRIP(ZPARM)
+  SELECT
+    WHEN ZSEL = '1' THEN CALL DO_HULL
+    WHEN ZSEL = '2' THEN CALL DO_ARMORY
+    WHEN ZSEL = '3' THEN CALL DO_SPECIAL
+    WHEN ZSEL = '4' THEN CALL DO_GENESIS
+    WHEN ZSEL = '5' THEN CALL DO_DEFENSE
+    WHEN ZSEL = '6' THEN CALL DO_RENAME
+    OTHERWISE IF ZSEL <> '' THEN ZMSG = 'Enter option 1 to 6.'
+  END
+END
+
+LOAD_SHIP:
+  PR = TRIO('GETPLY' UID)
+  PARSE VAR PR PHEAD '|' HANDLE '|' SHNAME
+  PARSE VAR PHEAD PU PN PT SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ARMOR ,
+    MINES GENDEV NUKES BOOTS PSC
+  HANDLE = STRIP(HANDLE) ; SHNAME = STRIP(SHNAME)
+  RETURN
+
+SAVE_SHIP:
+  CALL TRIO 'PUTPLY' PU PN PT SHIP HOLDS FOOD EQUIP MATL MONEY FIGHTERS ,
+    ARMOR MINES GENDEV NUKES BOOTS PSC '|'HANDLE'|'SHNAME
+  RETURN
+
+HULL_INFO:
+  ARG H
+  SELECT
+    WHEN H=1 THEN DO ; SHCLASS='Scout Courier'      ; MAXH=300
+    MAXF=20000  ; MAXA=100 ; END
+    WHEN H=2 THEN DO ; SHCLASS='Merchant Freighter' ; MAXH=1500
+    MAXF=25000  ; MAXA=200 ; END
+    WHEN H=3 THEN DO ; SHCLASS='Strike Corvette'    ; MAXH=600
+    MAXF=75000  ; MAXA=350 ; END
+    WHEN H=4 THEN DO ; SHCLASS='Imperial Dreadnght' ; MAXH=1000
+    MAXF=250000 ; MAXA=500 ; END
+    OTHERWISE     DO ; SHCLASS='Starter Shuttle'    ; MAXH=250
+    MAXF=15000  ; MAXA=50  ; END
+  END
+  RETURN
+
+DO_HULL:
+  IF WORDPOS(ZQTY, '1 2 3 4') = 0 THEN DO
+    ZMSG = 'Put hull 1(100k) 2(250k) 3(450k) 4(1.2M) in Sub.' ; RETURN
+  END
+  C.1 = 100000 ; C.2 = 250000 ; C.3 = 450000 ; C.4 = 1200000
+  IF MONEY < C.ZQTY THEN DO ; ZMSG = 'Need' C.ZQTY 'credits.' ; RETURN ; END
+  MONEY = MONEY - C.ZQTY ; SHIP = ZQTY ; CALL SAVE_SHIP ; CALL HULL_INFO SHIP
+  CALL TRIO 'ADDNWS' LEFT(TIME(),5) HANDLE 'commissioned a new' SHCLASS'!'
+  ZMSG = 'Commissioned new' SHCLASS'!'
+  RETURN
+
+DO_ARMORY:
+  TYP = TRANSLATE(LEFT(ZPARM, 1))
+  IF \DATATYPE(ZQTY,'W') | ZQTY <= 0 | WORDPOS(TYP, 'F M A') = 0 THEN DO
+    ZMSG = 'Put Qty in Sub and F(ighter), M(ine), or A(rmor) in Extra.'
+    RETURN
+  END
+  SELECT
+    WHEN TYP = 'F' THEN DO
+      IF FIGHTERS + ZQTY > MAXF THEN DO ; ZMSG = 'Exceeds max fighters.'
+      RETURN ; END
+      COST = ZQTY * 5 ; IF COST > MONEY THEN DO
+      ZMSG = 'Need' COST 'credits.' ; RETURN ; END
+      MONEY = MONEY - COST ; FIGHTERS = FIGHTERS + ZQTY
+      ZMSG = 'Bought' ZQTY 'fighters for' COST 'cr.'
+    END
+    WHEN TYP = 'M' THEN DO
+      COST = ZQTY * 250 ; IF COST > MONEY THEN DO
+      ZMSG = 'Need' COST 'credits.' ; RETURN ; END
+      MONEY = MONEY - COST ; MINES = MINES + ZQTY
+      ZMSG = 'Bought' ZQTY 'mines for' COST 'cr.'
+    END
+    OTHERWISE DO
+      IF ARMOR + ZQTY > MAXA THEN DO
+      ZMSG = 'Exceeds max armor ('MAXA').' ; RETURN ; END
+      COST = ZQTY * 100 ; IF COST > MONEY THEN DO
+      ZMSG = 'Need' COST 'credits.' ; RETURN ; END
+      MONEY = MONEY - COST ; ARMOR = ARMOR + ZQTY
+      ZMSG = 'Installed +'ZQTY 'armor for' COST 'cr.'
+    END
+  END
+  CALL SAVE_SHIP
+  RETURN
+
+DO_SPECIAL:
+  IF WORDPOS(ZQTY, '1 2 3') = 0 THEN DO
+    ZMSG = 'Put 1(Genesis 25k) 2(Nuke 15k) 3(Boot 5k) in Sub.' ; RETURN
+  END
+  QTY = ZPARM ; IF QTY = '' THEN QTY = 1
+  IF \DATATYPE(QTY,'W') | QTY <= 0 THEN DO ; ZMSG = 'Invalid quantity.'
+  RETURN ; END
+  UC.1 = 25000 ; UC.2 = 15000 ; UC.3 = 5000 ; COST = UC.ZQTY * QTY
+  IF COST > MONEY THEN DO ; ZMSG = 'Need' COST 'credits.' ; RETURN ; END
+  MONEY = MONEY - COST
+  IF ZQTY = '1' THEN GENDEV = GENDEV + QTY
+  ELSE IF ZQTY = '2' THEN NUKES = NUKES + QTY
+  ELSE BOOTS = BOOTS + QTY
+  CALL SAVE_SHIP
+  ZMSG = 'Purchased' QTY 'special item(s) for' COST 'credits.'
+  RETURN
+
+DO_GENESIS:
+  IF GENDEV <= 0 THEN DO ; ZMSG = 'No Genesis Devices onboard.' ; RETURN ; END
+  IF IN_SAFE THEN DO ; ZMSG = 'Cannot launch Genesis in Safe Zone.'
+  RETURN ; END
+  IF TRIO('GETPLN' CURSEC) <> 'NOTFOUND' THEN DO
+    ZMSG = 'Sector already has a planet.' ; RETURN
+  END
+  GN = ZPARM ; IF GN = '' THEN GN = 'Genesis' CURSEC
+  CALL TRIO 'PUTPLN' CURSEC UID ,
+    '3 500 0 0 50000 50000 50000 0 1 1 1|'LEFT(GN,30)
+  GENDEV = GENDEV - 1 ; CALL SAVE_SHIP
+  ZMSG = 'Genesis launched! Created planet' GN 'in sector' CURSEC'!'
+  RETURN
+
+DO_DEFENSE:
+  IF CURSEC = 5 THEN DO
+    ZMSG = 'Mr. Kent welded your bay shut: No weapons in Sol!'
+    RETURN
+  END
+  IF IN_SAFE THEN DO
+  ZMSG = 'Weapons prohibited in Federation Safe Zone!' ; RETURN ; END
+  DF = ZQTY ; IF DF = '' THEN DF = 0
+  DM = ZPARM ; IF DM = '' THEN DM = 0
+  IF \DATATYPE(DF,'W') | \DATATYPE(DM,'W') THEN DO
+    ZMSG = 'Put +/-Fighters in Sub and +/-Mines in Extra.' ; RETURN
+  END
+  DR = TRIO('GETDEF' CURSEC)
+  IF DR <> 'NOTFOUND' THEN DO
+    PARSE VAR DR . DO_UID . DF_CUR DM_CUR
+    IF DO_UID <> '-' & DO_UID <> UID THEN DO
+      ZMSG = 'Sector defenses controlled by' DO_UID'.' ; RETURN
+    END
+  END
+  ELSE DO ; DF_CUR = 0 ; DM_CUR = 0 ; END
+  IF DF > FIGHTERS | DF_CUR + DF < 0 | DM > MINES | DM_CUR + DM < 0 THEN DO
+    ZMSG = 'Invalid fighter/mine deployment amount.' ; RETURN
+  END
+  FIGHTERS = FIGHTERS - DF ; MINES = MINES - DM
+  DF_CUR = DF_CUR + DF ; DM_CUR = DM_CUR + DM
+  CALL TRIO 'PUTDEF' CURSEC UID '3' DF_CUR DM_CUR
+  CALL SAVE_SHIP
+  ZMSG = 'Sector' CURSEC 'defenses:' DF_CUR 'fighters,' DM_CUR 'mines.'
+  RETURN
+
+DO_RENAME:
+  IF ZPARM = '' THEN DO ; ZMSG = 'Enter new ship name in Extra.' ; RETURN
+  END
+  SHNAME = LEFT(ZPARM, 30) ; CALL SAVE_SHIP
+  ZMSG = 'Ship renamed to' SHNAME'.'
+  RETURN

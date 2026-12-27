@@ -1,0 +1,84 @@
+/* REXX */
+/* ================================================================ */
+/* TRDRSRV EXEC - MULTI-USER SERVICE VIRTUAL MACHINE FOR VM/370 CE  */
+/*                                                                  */
+/* Run disconnected on userid TRDRSRV (which owns the galaxy 191    */
+/* minidisk R/W). Serves all player VMs atomically over VM/370      */
+/* virtual card spool (READCARD -> TRIO -> PUNCH back to player),   */
+/* and automatically runs TRDRTICK every 3600 seconds!              */
+/* ================================================================ */
+ARG TICK_SECS
+IF \DATATYPE(TICK_SECS, 'W') | TICK_SECS < 60 THEN TICK_SECS = 3600
+
+CALL TRENV 'SET', 'TRMODE', 'LOCAL'
+CALL TRENV 'SET', 'TRDISK', 'A'
+ADDRESS COMMAND 'CP SET MSG OFF'
+ADDRESS COMMAND 'CP SET WNG OFF'
+
+SAY 'TRDRSRV: MVS Trader Multi-User Server starting (tick every' ,
+  TICK_SECS's)...'
+LAST_TICK = TIME('S')
+
+DO FOREVER
+  /* Check virtual reader for incoming player RPC cards */
+  ADDRESS COMMAND 'MAKEBUF'
+  ADDRESS COMMAND 'CP QUERY READER ALL (STACK'
+  HAS_RDR = 0
+  DO QUEUED()
+    PULL RLINE
+    IF POS('TRREQ', RLINE) > 0 THEN HAS_RDR = 1
+  END
+  ADDRESS COMMAND 'DROPBUF'
+
+  IF HAS_RDR = 1 THEN DO
+    ADDRESS COMMAND 'ERASE TRREQ DATA A'
+    ADDRESS COMMAND 'READCARD TRREQ DATA A'
+    DROP INP.
+    ADDRESS COMMAND 'EXECIO * DISKR TRREQ DATA A (FINIS STEM INP.'
+    ADDRESS COMMAND 'ERASE TRREQ DATA A'
+    IF INP.0 >= 1 THEN DO
+      PARSE VAR INP.1 CLIENT TAG REQ
+      CLIENT = STRIP(TRANSLATE(CLIENT))
+      TAG    = STRIP(TAG)
+      REQ    = STRIP(REQ)
+      IF REQ = 'SHUTDOWN' THEN DO
+        SAY 'TRDRSRV: Shutdown requested by' CLIENT'.'
+        LEAVE
+      END
+      ANS = TRIO(REQ)
+      /* Split multi-line reply ('||') into 80-byte punch cards */
+      DROP OUT.
+      OUT.0 = 0
+      FIRST = 1
+      DO WHILE ANS <> '' | FIRST = 1
+        P = POS('||', ANS)
+        IF P > 0 THEN DO
+          SEG = LEFT(ANS, P - 1) ; ANS = SUBSTR(ANS, P + 2)
+        END
+        ELSE DO ; SEG = ANS ; ANS = '' ; END
+        IF FIRST = 1 THEN DO
+          SEG = TAG SEG ; FIRST = 0
+        END
+        K = OUT.0 + 1 ; OUT.K = LEFT(SEG, 80) ; OUT.0 = K
+      END
+      ADDRESS COMMAND 'ERASE TRREP DATA A'
+      ADDRESS COMMAND 'EXECIO' OUT.0 ,
+        'DISKW TRREP DATA A 1 F 80 (FINIS STEM OUT.'
+      ADDRESS COMMAND 'CP SPOOL PUNCH TO' CLIENT 'NOHOLD NOCONT'
+      ADDRESS COMMAND 'PUNCH TRREP DATA A (NOHEADER'
+      ADDRESS COMMAND 'ERASE TRREP DATA A'
+    END
+    ITERATE
+  END
+
+  /* Periodic automatic world tick */
+  NOW = TIME('S')
+  IF NOW < LAST_TICK THEN LAST_TICK = NOW
+  IF NOW - LAST_TICK >= TICK_SECS THEN DO
+    CALL TRDRTICK 'A'
+    LAST_TICK = NOW
+  END
+
+  ADDRESS COMMAND 'CP SLEEP 1 SEC'
+END
+EXIT 0

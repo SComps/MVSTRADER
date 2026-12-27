@@ -3,6 +3,7 @@ Release/
 *.xmit
 *.XMIT
 *.ebcdic
+*.deck
 *.zip
 
 # Python bytecode

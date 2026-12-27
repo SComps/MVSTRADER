@@ -1,0 +1,156 @@
+/* REXX */
+/* ================================================================ */
+/* UNIINIT EXEC - MVS TRADER BIG BANG FOR VM/370 CE (CMS)           */
+/* Populates galaxy sectors (default 100x100 = 10,000 sectors, or   */
+/* pass 'FULL' for 350x350 = 122,500 sectors!), Sol/Earth/Starport, */
+/* Solar System Safe Zone, Cabal Stronghold, & 50 persistent NPCs.  */
+/*                                                                  */
+/* Usage: UNIINIT [FULL] [filemode]   (default: 100x100 on A-disk)  */
+/* ================================================================ */
+ARG A1 A2
+MAXR = 100 ; MAXC = 100 ; FM = 'A'
+IF A1 = 'FULL' THEN DO ; MAXR = 350 ; MAXC = 350
+IF A2 <> '' THEN FM = A2 ; END
+ELSE IF A1 <> '' & LENGTH(A1) = 1 THEN FM = A1
+
+MAXSEC = MAXR * MAXC
+CALL RANDOM 0, 1000, RIGHT(TIME('S'), 5)
+SAY 'MVS TRADER (VM/370 CMS) BIG BANG STARTING ('MAXR'x'MAXC' =' MAXSEC ,
+  'sectors) on' FM'...'
+T0 = TIME('E')
+
+/* Erase old universe files on target minidisk */
+FILES = 'TRSEC TRPRT TRPLN TRDEF TRNWS TRML TRBMK TRMAC TRCTL'
+DO I = 1 TO WORDS(FILES)
+  ADDRESS COMMAND 'ERASE' WORD(FILES, I) 'DATA' FM
+END
+
+/* Preserve human players if TRPLY exists, remove old NPCs */
+DROP PLY.
+PLY.0 = 0
+ADDRESS COMMAND 'STATE TRPLY DATA' FM
+IF RC = 0 THEN DO
+  DROP OLD.
+  ADDRESS COMMAND 'EXECIO * DISKR TRPLY DATA' FM '(FINIS STEM OLD.'
+  DO I = 1 TO OLD.0
+    IF WORD(OLD.I, 2) <> 'Y' THEN DO
+      N = PLY.0 + 1 ; PLY.N = OLD.I ; PLY.0 = N
+    END
+  END
+  ADDRESS COMMAND 'ERASE TRPLY DATA' FM
+END
+
+SOLW.1 = 'Mercury'  ; SOLW.2 = 'Venus'    ; SOLW.3 = 'Mars'
+SOLW.4 = 'Jupiter'  ; SOLW.5 = 'Saturn'   ; SOLW.6 = 'Uranus'
+SOLW.7 = 'Neptune'  ; SOLW.8 = 'Pluto'    ; SOLW.9 = 'Titan'
+SOLW.10 = 'Europa'  ; SOLW.11 = 'Ganymede'; SOLW.12 = 'Callisto'
+SOLW.0 = 12
+
+DROP PRT. PLN.
+PRT.0 = 0 ; PLN.0 = 0 ; SWI = 0 ; SEC_ID = 0
+
+/* Batch-write 1 full row per EXECIO call for blazing CMS speed! */
+DO R = 1 TO MAXR
+  DROP ROWB.
+  ROWB.0 = MAXC
+  DO C = 1 TO MAXC
+    SEC_ID = SEC_ID + 1
+    IN_SAFE = (R <= 2 & C <= 11)
+    SNAME = 'Unnamed System' ; SOWN = '-' ; BH = '0' ; LOT = '0'
+
+    IF SEC_ID = 5 THEN DO
+      SNAME = 'Sol' ; SOWN = 'FED'
+    END
+    ELSE IF IN_SAFE THEN DO
+      SNAME = 'Federation Space' ; SOWN = 'FED'
+    END
+    ELSE DO
+      IF RANDOM(1, 200) = 1 THEN BH = '1'
+      ELSE IF RANDOM(1, 250) = 1 THEN LOT = '1'
+    END
+
+    /* Fixed 80-byte sector record: SEC R C OWN BH LOT|SYSNAME */
+    ROWB.C = LEFT(SEC_ID R C SOWN BH LOT || '|' || SNAME, 80)
+
+    /* Ports (~25% + guaranteed Sol Starport) */
+    IF SEC_ID = 5 THEN DO
+      N = PRT.0 + 1 ; PRT.0 = N
+      PRT.N = '5 FED 300000 250 200000 500 200000 400 0|Sol Starport'
+    END
+    ELSE IF BH = '0' & RANDOM(1, 4) = 1 THEN DO
+      N = PRT.0 + 1 ; PRT.0 = N
+      FQ = RANDOM(50, 450) * 1000 ; FP = RANDOM(100, 450)
+      EQ = RANDOM(50, 450) * 1000 ; EP = RANDOM(150, 650)
+      MQ = RANDOM(50, 450) * 1000 ; MP = RANDOM(120, 550)
+      PRT.N = SEC_ID '- 'FQ FP EQ EP MQ MP '0|Port' N
+    END
+
+    /* Planets (~5% + guaranteed Earth + Sol worlds) */
+    IF SEC_ID = 5 THEN DO
+      N = PLN.0 + 1 ; PLN.0 = N
+      PLN.N = '5 FED 0 0 0 0 500000 500000 500000 0 1 1 1|Earth'
+    END
+    ELSE IF BH = '0' & RANDOM(1, 20) = 1 THEN DO
+      N = PLN.0 + 1 ; PLN.0 = N
+      IF IN_SAFE THEN DO
+        SWI = SWI + 1
+        IF SWI <= SOLW.0 THEN PN = SOLW.SWI
+        ELSE PN = 'Sol Outpost' SWI
+        PO = 'FED' ; PF = 0 ; PM = 0
+      END
+      ELSE DO
+        PN = 'Planet' N ; PO = '-'
+        PF = RANDOM(500, 15000) ; PM = RANDOM(0, 100)
+      END
+      PFD = RANDOM(50, 500) * 1000 ; PEQ = RANDOM(50, 500) * 1000
+      PMT = RANDOM(50, 500) * 1000 ; PMN = RANDOM(10, 250) * 1000
+      PLN.N = SEC_ID PO '0' PF PM '0' PFD PEQ PMT PMN '1 1 1|'PN
+    END
+  END
+  ADDRESS COMMAND 'EXECIO' MAXC 'DISKW TRSEC DATA' FM '0 F 80 (STEM ROWB.'
+  IF R // (MAXR / 5) = 0 THEN
+    SAY '  Progress:' TRUNC((R * 100) / MAXR)'% (Row' R'/'MAXR')'
+END
+ADDRESS COMMAND 'FINIS TRSEC DATA' FM
+
+IF PRT.0 > 0 THEN
+  ADDRESS COMMAND 'EXECIO' PRT.0 'DISKW TRPRT DATA' FM '1 V (FINIS STEM PRT.'
+IF PLN.0 > 0 THEN
+  ADDRESS COMMAND 'EXECIO' PLN.0 'DISKW TRPLN DATA' FM '1 V (FINIS STEM PLN.'
+
+/* Seed Cabal Stronghold (85085 on 350x350, or 7575 on 100x100) */
+CABAL_SEC = 7575 ; IF MAXR = 350 THEN CABAL_SEC = 85085
+DEF.1 = CABAL_SEC 'CABAL 4 2000 50' ; DEF.0 = 1
+ADDRESS COMMAND 'EXECIO 1 DISKW TRDEF DATA' FM '1 V (FINIS STEM DEF.'
+
+/* Seed World Control: CTL_ID MAXR MAXC TICK WAND_SEC MKT_TREND CABAL */
+CTL.1 = '1' MAXR MAXC '0 0 0' CABAL_SEC ; CTL.0 = 1
+ADDRESS COMMAND 'EXECIO 1 DISKW TRCTL DATA' FM '1 V (FINIS STEM CTL.'
+
+/* Seed 50 Persistent NPC Patrols across 10 factions */
+NPC.1  = 'Space Pirate'      ; NPC.2  = 'Mercenary Scout'
+NPC.3  = 'Rogue Corvette'    ; NPC.4  = 'Syndicate Raider'
+NPC.5  = 'Bounty Hunter'     ; NPC.6  = 'Void Marauder'
+NPC.7  = 'Cabal Interceptor' ; NPC.8  = 'Black Sun Frigate'
+NPC.9  = 'Orion Privateer'   ; NPC.10 = 'Crimson Corsair'
+DO I = 1 TO 50
+  NUID = 'NPC'I
+  NT = ((I - 1) // 10) + 1 ; NM = NPC.NT
+  NSEC = ((RANDOM(3, MAXR) - 1) * MAXC) + RANDOM(1, MAXC)
+  NFGT = RANDOM(1500, 6000)
+  /* UID IS_NPC TEAM SHIP HOLDS F E M MONEY FGT ARM MIN GEN NUK BOT SEC|HND */
+  K = PLY.0 + 1 ; PLY.0 = K
+  PLY.K = NUID 'Y 99 1 100 0 0 0 15000' NFGT '50 0 0 0 0' NSEC '|'NM'|'NM
+END
+ADDRESS COMMAND 'EXECIO' PLY.0 'DISKW TRPLY DATA' FM '1 V (FINIS STEM PLY.'
+
+/* Initial Galactic News */
+HHMM = LEFT(TIME(), 5)
+NWS.1 = HHMM 'Big Bang complete! Sol (Sec 5) & Cabal ('CABAL_SEC') active.'
+NWS.0 = 1
+ADDRESS COMMAND 'EXECIO 1 DISKW TRNWS DATA' FM '1 V (FINIS STEM NWS.'
+
+ELAP = FORMAT(TIME('E') - T0, , 2)
+SAY 'BIG BANG COMPLETE in' ELAP 'seconds!'
+SAY '  Sectors:' MAXSEC ' Ports:' PRT.0 ' Planets:' PLN.0 ' NPCs: 50'
+EXIT 0

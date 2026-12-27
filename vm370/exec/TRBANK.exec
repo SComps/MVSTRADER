@@ -1,0 +1,111 @@
+/* REXX */
+/* ================================================================ */
+/* TRBANK EXEC - GALACTIC CENTRAL BANK FOR VM/370 CE                */
+/* ================================================================ */
+ARG UID
+UID = STRIP(TRANSLATE(UID))
+CALL FSVARS
+P = PROTECT ; PH = PROTECT + HIGHLIGHT
+
+CALL LOAD_BANK
+ZMSG = ''
+DO FOREVER
+  BMAXL = MAX(0, (BCRED * 100) - BLOAN)
+  CALL FSRESET
+  CALL FSDATA PH, WHITE, NORMAL,  1, 1, 78, ,
+    '----------------- GALACTIC CENTRAL BANK ('LEFT(UID,8)') -----------------'
+  CALL FSDATA PH, YELLOW, NORMAL, 3, 3, 34, 'Ship Credits:   'LEFT(MONEY, 14)
+  CALL FSDATA P,  TURQUOISE, NORMAL, 3, 42, 34, 'Credit Score: 'LEFT(BCRED, ,
+    5) '(100-850)'
+  CALL FSDATA P,  GREEN,  NORMAL, 4, 3, 34, 'Savings (+2%):  'LEFT(BSAV, 14)
+  CALL FSDATA P,  TURQUOISE, NORMAL, 4, 42, 34, 'Max Loan:     'LEFT(BMAXL, ,
+    14)
+  CALL FSDATA PH, RED,    NORMAL, 5, 3, 34, 'Active Loan:    'LEFT(BLOAN, 14)
+  CALL FSDATA P,  TURQUOISE, NORMAL, 5, 42, 34, 'Loan Ticks:   'LEFT(BTICK, ,
+    4) '(+8%/tick)'
+
+  CALL FSDATA PH, WHITE, NORMAL,  7, 3, 66, ,
+    '1. Deposit to Savings       (safe from combat, earns +2% per tick)'
+  CALL FSDATA PH, WHITE, NORMAL,  8, 3, 40, '2. Withdraw from Savings'
+  CALL FSDATA PH, WHITE, NORMAL,  9, 3, 68, ,
+    '3. Take Out Loan            (compounding +8%/tick; >20 = Bounty!)'
+  CALL FSDATA PH, WHITE, NORMAL, 10, 3, 66, ,
+    '4. Pay Back Loan            (enter amount, or leave blank = FULL)'
+
+  CALL FSDATA P, GREEN, NORMAL, 12, 3, 15, 'Option (1-4):'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 12, 19, 2, '', 'ZSEL'
+  CALL FSDATA P, GREEN, NORMAL, 12, 26, 8, 'Amount:'
+  CALL FSDATA HIGHLIGHT, YELLOW, UNDERLINE, 12, 35, 14, '', 'ZAMT'
+
+  CALL FSDATA PH, WHITE, NORMAL, 22, 3, 50, ,
+    '<ENTER> Execute     <PF3> Return to Ship Status'
+  CALL FSDATA PH, RED,   NORMAL, 23, 3, 75, ZMSG
+  CALL FSCURSOR 12, 19
+  ZSEL = '' ; ZAMT = ''
+  CALL FSEWRITE UNLOCK
+  IF AID = 'PF3' | AID = 'PF15' THEN RETURN 0
+
+  ZSEL = STRIP(ZSEL) ; ZAMT = STRIP(ZAMT)
+  SELECT
+    WHEN ZSEL = '1' THEN DO
+      IF \DATATYPE(ZAMT,'W') | ZAMT <= 0 | ZAMT > MONEY THEN
+        ZMSG = 'Enter deposit between 1 and' MONEY'.'
+      ELSE DO
+        MONEY = MONEY - ZAMT ; BSAV = BSAV + ZAMT
+        CALL SAVE_BANK ; ZMSG = 'Deposited' ZAMT 'credits to savings.'
+      END
+    END
+    WHEN ZSEL = '2' THEN DO
+      IF \DATATYPE(ZAMT,'W') | ZAMT <= 0 | ZAMT > BSAV THEN
+        ZMSG = 'Enter withdrawal between 1 and' BSAV'.'
+      ELSE DO
+        BSAV = BSAV - ZAMT ; MONEY = MONEY + ZAMT
+        CALL SAVE_BANK ; ZMSG = 'Withdrew' ZAMT 'credits from savings.'
+      END
+    END
+    WHEN ZSEL = '3' THEN DO
+      IF BTICK > 12 THEN ZMSG = 'Credit frozen (loan > 12 ticks overdue)!'
+      ELSE IF \DATATYPE(ZAMT,'W') | ZAMT <= 0 | ZAMT > BMAXL THEN
+        ZMSG = 'Max borrowable is' BMAXL 'credits.'
+      ELSE DO
+        BLOAN = BLOAN + ZAMT ; MONEY = MONEY + ZAMT
+        CALL SAVE_BANK ; ZMSG = 'Borrowed' ZAMT 'credits (+8%/tick).'
+      END
+    END
+    WHEN ZSEL = '4' THEN DO
+      IF BLOAN <= 0 THEN DO ; ZMSG = 'You have no active loan.' ; ITERATE
+      END
+      IF ZAMT = '' THEN PAY = MIN(MONEY, BLOAN) ; ELSE PAY = ZAMT
+      IF \DATATYPE(PAY,'W') | PAY <= 0 | PAY > MONEY THEN
+        ZMSG = 'Enter payoff between 1 and' MIN(MONEY, BLOAN)'.'
+      ELSE DO
+        PAY = MIN(PAY, BLOAN) ; MONEY = MONEY - PAY ; BLOAN = BLOAN - PAY
+        IF BLOAN = 0 THEN DO
+          BTICK = 0 ; BCRED = MIN(850, BCRED + 25)
+          ZMSG = 'Loan PAID IN FULL! Credit score raised to' BCRED'!'
+        END
+        ELSE ZMSG = 'Paid' PAY 'credits toward loan.'
+        CALL SAVE_BANK
+      END
+    END
+    OTHERWISE IF ZSEL <> '' THEN ZMSG = 'Enter option 1 to 4.'
+  END
+END
+
+LOAD_BANK:
+  PR = TRIO('GETPLY' UID)
+  PARSE VAR PR PHEAD '|' PHND '|' PSHP
+  PARSE VAR PHEAD PU PN PT PS PHLD PF PE PM MONEY PFG PAR PMI PGN PNK PBT PSC
+  BR = TRIO('GETBNK' UID)
+  IF BR = 'NOTFOUND' THEN DO
+    BSAV = 0 ; BLOAN = 0 ; BCRED = 650 ; BTICK = 0
+    CALL TRIO 'PUTBNK' UID BSAV BLOAN BCRED BTICK
+  END
+  ELSE PARSE VAR BR . BSAV BLOAN BCRED BTICK
+  RETURN
+
+SAVE_BANK:
+  CALL TRIO 'PUTPLY' PU PN PT PS PHLD PF PE PM MONEY PFG PAR PMI PGN PNK ,
+    PBT PSC '|'PHND'|'PSHP
+  CALL TRIO 'PUTBNK' UID BSAV BLOAN BCRED BTICK
+  RETURN
