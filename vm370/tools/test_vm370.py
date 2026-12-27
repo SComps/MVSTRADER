@@ -349,6 +349,7 @@ def main() -> int:
     ap.add_argument("--user", default="CMSUSER")
     ap.add_argument("--password", default="CMSUSER")
     ap.add_argument("--readcard", action="store_true")
+    ap.add_argument("--uniinit", action="store_true")
     args = ap.parse_args()
 
     c = TN3270Client(args.host, args.port, model="IBM-3278-2", rows=24, cols=80)
@@ -363,9 +364,9 @@ def main() -> int:
             res = c.send_aid(AID_CLEAR, None, wait=1.5)
         return res
 
-    # Robust VM/370 logon until CMS 'Ready;' prompt
+    # Robust VM/370 logon until CMS 'Ready;' or 'Ready(...);' prompt
     for _ in range(8):
-        if "READY;" in s.upper():
+        if "READY;" in s.upper() or "READY(" in s.upper():
             break
         if "RECONNECTED" in s.upper() or "?CP:" in s.upper():
             s = cms("I CMS", w=4.0)
@@ -379,7 +380,7 @@ def main() -> int:
         else:
             s = cms(f"L {args.user}", w=3.0)
 
-    if "READY;" not in s.upper():
+    if "READY;" not in s.upper() and "READY(" not in s.upper():
         print("[FAIL] Could not reach CMS Ready; prompt:", s[:200])
         c.close()
         return 1
@@ -387,6 +388,26 @@ def main() -> int:
     if args.readcard:
         s = cms("READCARD * * A", w=6.0)
         print("READCARD:", ":READ TRENV" in s or "Ready;" in s)
+
+    if args.uniinit:
+        print("Running full 350x350 (122,500 sectors) UNIINIT ...")
+        t0 = time.time()
+        s = cms("UNIINIT", w=15.0)
+        for _ in range(60):
+            if "BIG BANG COMPLETE" in s.upper() or "+++" in s:
+                break
+            if "MORE..." in s.upper():
+                s = c.send_aid(AID_CLEAR, None, wait=5.0)
+            else:
+                s = c.wait_screen(timeout=8.0)
+        dt = time.time() - t0
+        bb_ok = "BIG BANG COMPLETE" in s.upper()
+        print(f"[{'PASS' if bb_ok else 'FAIL'}] UNIINIT (350x350 = 122,500 sectors) in {dt:.1f}s")
+        for l in s.splitlines():
+            if "BIG BANG" in l.upper() or "SECTORS:" in l.upper():
+                print("   |", l.strip())
+        if "MORE..." in s.upper():
+            s = c.send_aid(AID_CLEAR, None, wait=2.0)
 
     s = cms("TRDRTICK", w=5.0)
     for _ in range(15):
@@ -444,9 +465,9 @@ def main() -> int:
         ("Scanner (S)", ("CMD", "S"), "SECTOR SCANNER", 3),
         ("Galaxy Hub (GAL)", ("CMD", "GAL"), "GALACTIC COMMS", 3),
         ("Quick Buy (QB)", ("CMD", "QB"), "SHIP STATUS", 0),
-        ("Move South (2)", ("CMD", "2"), "105", 0),
+        ("Move South (2)", ("CMD", "2"), "355", 0),
         ("Move North (8)", ("CMD", "8"), "SOL (SAFE)", 0),
-        ("Autopilot (A 505)", ("CMD", "A 505"), "505", 0),
+        ("Autopilot (A 1755)", ("CMD", "A 1755"), "1755", 0),
         ("Autopilot Return (A 5)", ("CMD", "A 5"), "SOL (SAFE)", 0),
     ]
     for name, inp, expect, pf_after in tests:

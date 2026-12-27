@@ -137,7 +137,7 @@ DO_BMK:
   RETURN
 
 SHOW_MYPLANETS:
-  ALLP = TRIO('ALLPLN')
+  ALLP = TRIO('GETPLNP' UID)
   DROP ROWS. SECS. ; ROWS.0 = 0 ; REM = ALLP
   DO WHILE REM <> ''
     P2 = POS('||', REM)
@@ -255,48 +255,56 @@ SHOW_FIND:
   CALL GET_MY_POS
   DROP ROWS. SECS. HOPS. ; ROWS.0 = 0
   IF FARG = 'PLANET' | FARG = 'PLANETS' THEN DO
-    ALLP = TRIO('ALLPLN') ; REM = ALLP
-    DO WHILE REM <> ''
-      P2 = POS('||', REM)
-      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+    B1 = TRUNC((MAX(1, MYR-30) - 1) / 5) + 1
+    B2 = TRUNC((MIN(MAXR, MYR+30) - 1) / 5) + 1
+    DO BI = B1 TO B2 WHILE ROWS.0 < 14
+      REM = TRIO('GETPLNB' BI)
+      DO WHILE REM <> ''
+        P2 = POS('||', REM)
+        IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+        END
+        ELSE DO ; REC = REM ; REM = '' ; END
+        PARSE VAR REC LHEAD '|' FN
+        PARSE VAR LHEAD FS FO . FF . . . . . FM .
+        IF FO <> '-' THEN ITERATE
+        FR = TRUNC((FS-1)/MAXC)+1 ; FC = ((FS-1)//MAXC)+1
+        DH = MAX(ABS(FR-MYR), ABS(FC-MYC))
+        IF DH > 30 THEN ITERATE
+        K = ROWS.0 + 1 ; SECS.K = FS ; HOPS.K = DH
+        ROWS.K = RIGHT(K,2) RIGHT(FS,6) RIGHT(DH,4) LEFT(FN,20) ,
+          'Ftrs:'RIGHT(FF,6) 'Bank:'RIGHT(FM,7)'cr'
+        ROWS.0 = K ; IF K >= 14 THEN LEAVE
       END
-      ELSE DO ; REC = REM ; REM = '' ; END
-      PARSE VAR REC LHEAD '|' FN
-      PARSE VAR LHEAD FS FO . FF . . . . . FM .
-      IF FO <> '-' THEN ITERATE
-      FR = TRUNC((FS-1)/MAXC)+1 ; FC = ((FS-1)//MAXC)+1
-      DH = MAX(ABS(FR-MYR), ABS(FC-MYC))
-      IF DH > 30 THEN ITERATE
-      K = ROWS.0 + 1 ; SECS.K = FS ; HOPS.K = DH
-      ROWS.K = RIGHT(K,2) RIGHT(FS,6) RIGHT(DH,4) LEFT(FN,20) ,
-        'Ftrs:'RIGHT(FF,6) 'Bank:'RIGHT(FM,7)'cr'
-      ROWS.0 = K ; IF K >= 14 THEN LEAVE
     END
     TTL = 'FIND NEARBY UNCLAIMED PLANETS (+/-30)'
   END
   ELSE DO
-    ALLP = TRIO('ALLPRT') ; REM = ALLP
-    DO WHILE REM <> ''
-      P2 = POS('||', REM)
-      IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+    B1 = TRUNC((MAX(1, MYR-25) - 1) / 5) + 1
+    B2 = TRUNC((MIN(MAXR, MYR+25) - 1) / 5) + 1
+    DO BI = B1 TO B2 WHILE ROWS.0 < 14
+      REM = TRIO('GETPRTB' BI)
+      DO WHILE REM <> ''
+        P2 = POS('||', REM)
+        IF P2 > 0 THEN DO ; REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+        END
+        ELSE DO ; REC = REM ; REM = '' ; END
+        PARSE VAR REC THEAD '|' FN
+        PARSE VAR THEAD FS . FQ FP EQ EP MQ MP .
+        FR = TRUNC((FS-1)/MAXC)+1 ; FC = ((FS-1)//MAXC)+1
+        DH = MAX(ABS(FR-MYR), ABS(FC-MYC))
+        IF DH > 25 THEN ITERATE
+        SF = (FQ >= EQ & FQ >= MQ) ; SE = (EQ > FQ & EQ >= MQ)
+        SM = (MQ > FQ & MQ > EQ)
+        IF FARG = 'FOOD' & \SF THEN ITERATE
+        IF FARG = 'EQUIP' & \SE THEN ITERATE
+        IF FARG = 'MATL' & \SM THEN ITERATE
+        IF SF THEN ST = 'SELL FOOD @'FP '(E:'EP' M:'MP')'
+        ELSE IF SE THEN ST = 'SELL EQP  @'EP '(F:'FP' M:'MP')'
+        ELSE ST = 'SELL MATL @'MP '(F:'FP' E:'EP')'
+        K = ROWS.0 + 1 ; SECS.K = FS ; HOPS.K = DH
+        ROWS.K = RIGHT(K,2) RIGHT(FS,6) RIGHT(DH,4) LEFT(FN,18) LEFT(ST,38)
+        ROWS.0 = K ; IF K >= 14 THEN LEAVE
       END
-      ELSE DO ; REC = REM ; REM = '' ; END
-      PARSE VAR REC THEAD '|' FN
-      PARSE VAR THEAD FS . FQ FP EQ EP MQ MP .
-      FR = TRUNC((FS-1)/MAXC)+1 ; FC = ((FS-1)//MAXC)+1
-      DH = MAX(ABS(FR-MYR), ABS(FC-MYC))
-      IF DH > 25 THEN ITERATE
-      SF = (FQ >= EQ & FQ >= MQ) ; SE = (EQ > FQ & EQ >= MQ)
-      SM = (MQ > FQ & MQ > EQ)
-      IF FARG = 'FOOD' & \SF THEN ITERATE
-      IF FARG = 'EQUIP' & \SE THEN ITERATE
-      IF FARG = 'MATL' & \SM THEN ITERATE
-      IF SF THEN ST = 'SELL FOOD @'FP '(E:'EP' M:'MP')'
-      ELSE IF SE THEN ST = 'SELL EQP  @'EP '(F:'FP' M:'MP')'
-      ELSE ST = 'SELL MATL @'MP '(F:'FP' E:'EP')'
-      K = ROWS.0 + 1 ; SECS.K = FS ; HOPS.K = DH
-      ROWS.K = RIGHT(K,2) RIGHT(FS,6) RIGHT(DH,4) LEFT(FN,18) LEFT(ST,38)
-      ROWS.0 = K ; IF K >= 14 THEN LEAVE
     END
     TTL = 'FIND NEARBY PORTS ('FARG', +/-25 SECTORS)'
   END

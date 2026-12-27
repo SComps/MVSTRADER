@@ -155,31 +155,34 @@ LOAD_SECTOR_AND_MAP:
   PLNNAME = 'No planet' ; HAS_PLAN = 0 ; HAS_HDEF = 0
   DROP CELL. SHP9. ; CELL. = '  .  ' ; SHP9. = 0
 
-  /* Single-pass load of ports & planets in the 3x3 box (9x faster!) */
+  /* Row-band sharded load of ports & planets in the 3x3 box (O(1)!) */
   DROP PRT9. PLN9. ; PRT9. = '' ; PLN9. = ''
   R1 = MAX(1, ROW - 1) ; R2 = MIN(MAXR, ROW + 1)
   C1 = MAX(1, COL - 1) ; C2 = MIN(MAXC, COL + 1)
-  ALLPT = TRIO('ALLPRT') ; REM = ALLPT
-  DO WHILE REM <> ''
-    P2 = POS('||', REM)
-    IF P2 > 0 THEN DO
-      REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+  B1 = TRUNC((R1 - 1) / 5) + 1 ; B2 = TRUNC((R2 - 1) / 5) + 1
+  DO BI = B1 TO B2
+    REM = TRIO('GETPRTB' BI)
+    DO WHILE REM <> ''
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO
+        REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      PS9 = WORD(REC, 1)
+      PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
+      IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PRT9.PS9 = REC
     END
-    ELSE DO ; REC = REM ; REM = '' ; END
-    PS9 = WORD(REC, 1)
-    PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
-    IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PRT9.PS9 = REC
-  END
-  ALLPL = TRIO('ALLPLN') ; REM = ALLPL
-  DO WHILE REM <> ''
-    P2 = POS('||', REM)
-    IF P2 > 0 THEN DO
-      REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+    REM = TRIO('GETPLNB' BI)
+    DO WHILE REM <> ''
+      P2 = POS('||', REM)
+      IF P2 > 0 THEN DO
+        REC = LEFT(REM, P2-1) ; REM = SUBSTR(REM, P2+2)
+      END
+      ELSE DO ; REC = REM ; REM = '' ; END
+      PS9 = WORD(REC, 1)
+      PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
+      IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PLN9.PS9 = REC
     END
-    ELSE DO ; REC = REM ; REM = '' ; END
-    PS9 = WORD(REC, 1)
-    PRR = TRUNC((PS9-1)/MAXC)+1 ; PRC = ((PS9-1)//MAXC)+1
-    IF PRR >= R1 & PRR <= R2 & PRC >= C1 & PRC <= C2 THEN PLN9.PS9 = REC
   END
 
   /* Scan ships for '!' indicator on 3x3 minimap */

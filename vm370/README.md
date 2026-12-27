@@ -45,8 +45,8 @@ UNIINIT
 TRADER
 ```
 
-- `UNIINIT` generates a **100×100** galaxy (`10,000` sectors, Sol/Earth/Starport, ~2,500 ports, ~500 planets, Cabal Stronghold, and 50 NPCs) in **~20 seconds** on VM/370 CE.
-- For the full **350×350** (`122,500`-sector) galaxy, run `UNIINIT FULL`.
+- `UNIINIT` generates the full **350×350** galaxy (**122,500 sectors**, Sol/Earth/Starport, ~30,000 ports, ~6,000 planets, Cabal Stronghold at Sector `85085`, and 50 NPCs) — matching the TK5 and z/OS editions — with **5-row band sharding** (`TRPRT01`–`TRPRT70`, `TRPLN01`–`TRPLN70`) so every move and lookup stays sub-second.
+- For a quick **100×100** (`10,000`-sector) test galaxy (~19 seconds), run `UNIINIT SMALL`.
 - To run a manual world simulation tick (Wanderer movement, Cabal regen, planet production, 50 NPC patrols, port price drift, bank interest, news), run:
   ```text
   TRDRTICK
@@ -121,7 +121,7 @@ Because CMS minidisks cannot be safely written concurrently by multiple virtual 
 | `vm370/exec/TRIO.exec` | Unified storage & multi-user `TRDRSRV` spool-RPC engine + local `EXECIO` fallback |
 | `vm370/exec/TRENV.exec` | Native VM/370 R6/CE session variable store (`TRENV DATA A`, replaces VM/SP `GLOBALV`) |
 | `vm370/exec/TRDRSRV.exec` | Disconnected multi-user Service Virtual Machine + automatic hourly `TRDRTICK` |
-| `vm370/exec/UNIINIT.exec` | Galaxy generator (`100×100` default, `UNIINIT FULL` for `350×350`) |
+| `vm370/exec/UNIINIT.exec` | Galaxy generator (`350×350` = 122,500 sectors default with 5-row band sharding, `UNIINIT SMALL` for `100×100`) |
 | `vm370/exec/TRDRTICK.exec` | World simulation tick (Wanderer, Cabal, planets, 50 NPCs, ports, bank, news) |
 | `vm370/exec/TRPORT.exec` | Starport trading, buy/sell, quick-trade helpers |
 | `vm370/exec/TRPLANET.exec` | Planet colonization, landing, production, genesis torpedoes |
