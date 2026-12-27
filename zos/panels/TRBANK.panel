@@ -11,12 +11,12 @@
 %---------------------- GALACTIC CENTRAL BANK (~UID     %)---------------------
 +
 !  Ship Credits:   ~SMONEY         +      @Credit Score: ~BCRED + (100-850)
-+  Savings (+2%):  ~BSAV           +      @Max Loan:     ~BMAXL          +
-$  Active Loan:    ~BLOAN          +      @Loan Ticks:   ~BTICK + (+8%/tick)
++  Savings (2pct): ~BSAV           +      @Max Loan:     ~BMAXL          +
+$  Active Loan:    ~BLOAN          +      @Loan Ticks:   ~BTICK + (8pct/tick)
 +
-%  1. Deposit to Savings          (safe from combat, earns +2% per tick)
+%  1. Deposit to Savings          (safe from combat, earns 2 pct per tick)
 %  2. Withdraw from Savings
-%  3. Take Out Loan               (compounding +8% per tick; >20 = Bounty!)
+%  3. Take Out Loan               (compounding 8 pct/tick; >20 = Bounty)
 %  4. Pay Back Loan               (enter amount, or leave blank for FULL)
 +
 +  Option (1-4): _ZSEL+       Amount: _ZAMT          +
