@@ -599,56 +599,57 @@ DO_AUTOPILOT:
   END
   DR = TRUNC((DSEC - 1) / MAXCOLS) + 1
   DC = ((DSEC - 1) // MAXCOLS) + 1
-  /* Precompute up to 100-hop path in memory, then check hazards in 1 SQL! */
-  HOPS = 0 ; CR = ROW ; CC = COL ; INLIST = ''
-  DROP PATH. HAZ.
-  HAZ. = ''
-  DO WHILE (CR <> DR | CC <> DC) & HOPS < 100
-    IF CR < DR THEN CR = CR + 1 ; ELSE IF CR > DR THEN CR = CR - 1
-    IF CC < DC THEN CC = CC + 1 ; ELSE IF CC > DC THEN CC = CC - 1
-    NSEC = ((CR - 1) * MAXCOLS) + CC
-    HOPS = HOPS + 1 ; PATH.HOPS = NSEC
-    IF INLIST = '' THEN INLIST = NSEC ; ELSE INLIST = INLIST','NSEC
-  END
-  IF HOPS = 0 THEN RETURN
-
-  /* Single Db2 query fetches ONLY black holes or defenses along the path */
-  SQL = "SELECT S.SECT_ID,S.BLACKHOLE,COALESCE(D.FIGHTERS,0)," ,
-    "COALESCE(D.OWNER_UID,'') FROM TRADER.SECTORS S" ,
-    "LEFT JOIN TRADER.DEFENSES D ON S.SECT_ID=D.SECT_ID" ,
-    "WHERE S.SECT_ID IN ("INLIST")" ,
-    "AND (S.BLACKHOLE='1' OR D.FIGHTERS > 0)"
-  ADDRESS DSNREXX "EXECSQL PREPARE S2 FROM :SQL"
-  ADDRESS DSNREXX "EXECSQL DECLARE C2 CURSOR FOR S2"
-  ADDRESS DSNREXX "EXECSQL OPEN C2"
-  DO FOREVER
-    ADDRESS DSNREXX "EXECSQL FETCH C2 INTO :HSEC,:HBH,:HDF,:HDO"
-    IF RC <> 0 | SQLCODE <> 0 THEN LEAVE
-    IF HBH = '1' THEN HAZ.HSEC = 'BH'
-    ELSE IF HDF > 0 & STRIP(HDO) <> UID THEN HAZ.HSEC = 'DEF'
-  END
-  ADDRESS DSNREXX "EXECSQL CLOSE C2"
-
-  DONE = 0 ; STOPPED = 0
-  DO HI = 1 TO HOPS
-    NSEC = PATH.HI
-    IF HAZ.NSEC = 'BH' THEN DO
-      CALL SETMSG 'Autopilot stopped: Black Hole ahead at sec' NSEC'!'
-      STOPPED = 1 ; LEAVE
+  /* Fly all the way to destination in 100-hop Db2 IN-list batches! */
+  TOTAL_HOPS = 0 ; CR = ROW ; CC = COL ; STOPPED = 0
+  DO WHILE (CR <> DR | CC <> DC) & STOPPED = 0
+    HOPS = 0 ; INLIST = ''
+    DROP PATH. HAZ.
+    HAZ. = ''
+    DO WHILE (CR <> DR | CC <> DC) & HOPS < 100
+      IF CR < DR THEN CR = CR + 1 ; ELSE IF CR > DR THEN CR = CR - 1
+      IF CC < DC THEN CC = CC + 1 ; ELSE IF CC > DC THEN CC = CC - 1
+      NSEC = ((CR - 1) * MAXCOLS) + CC
+      HOPS = HOPS + 1 ; PATH.HOPS = NSEC
+      IF INLIST = '' THEN INLIST = NSEC ; ELSE INLIST = INLIST','NSEC
     END
-    IF HAZ.NSEC = 'DEF' THEN DO
-      CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' NSEC'!'
-      STOPPED = 1 ; LEAVE
+    IF HOPS = 0 THEN LEAVE
+
+    /* Single Db2 query fetches ONLY black holes or defenses in batch */
+    SQL = "SELECT S.SECT_ID,S.BLACKHOLE,COALESCE(D.FIGHTERS,0)," ,
+      "COALESCE(D.OWNER_UID,'') FROM TRADER.SECTORS S" ,
+      "LEFT JOIN TRADER.DEFENSES D ON S.SECT_ID=D.SECT_ID" ,
+      "WHERE S.SECT_ID IN ("INLIST")" ,
+      "AND (S.BLACKHOLE='1' OR D.FIGHTERS > 0)"
+    ADDRESS DSNREXX "EXECSQL PREPARE S2 FROM :SQL"
+    ADDRESS DSNREXX "EXECSQL DECLARE C2 CURSOR FOR S2"
+    ADDRESS DSNREXX "EXECSQL OPEN C2"
+    DO FOREVER
+      ADDRESS DSNREXX "EXECSQL FETCH C2 INTO :HSEC,:HBH,:HDF,:HDO"
+      IF RC <> 0 | SQLCODE <> 0 THEN LEAVE
+      IF HBH = '1' THEN HAZ.HSEC = 'BH'
+      ELSE IF HDF > 0 & STRIP(HDO) <> UID THEN HAZ.HSEC = 'DEF'
     END
-    CURSEC = NSEC ; DONE = HI
+    ADDRESS DSNREXX "EXECSQL CLOSE C2"
+
+    DO HI = 1 TO HOPS
+      NSEC = PATH.HI
+      IF HAZ.NSEC = 'BH' THEN DO
+        CALL SETMSG 'Autopilot stopped: Black Hole ahead at sec' NSEC'!'
+        STOPPED = 1 ; LEAVE
+      END
+      IF HAZ.NSEC = 'DEF' THEN DO
+        CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' NSEC'!'
+        STOPPED = 1 ; LEAVE
+      END
+      CURSEC = NSEC ; TOTAL_HOPS = TOTAL_HOPS + 1
+    END
   END
+  IF TOTAL_HOPS = 0 & STOPPED = 0 THEN RETURN
   SQL = "UPDATE TRADER.PLAYERS SET CUR_SEC="CURSEC" WHERE USERID='"UID"'"
   ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
   ADDRESS DSNREXX "EXECSQL COMMIT"
   IF STOPPED = 0 & CURSEC = DSEC THEN
-    CALL SETMSG 'Autopilot arrived at Sector' DSEC '('DONE' hops).'
-  ELSE IF STOPPED = 0 THEN
-    CALL SETMSG 'Autopilot advanced' DONE 'hops to Sector' CURSEC'.'
+    CALL SETMSG 'Autopilot arrived at Sector' DSEC '('TOTAL_HOPS' hops).'
   RETURN
 
 DO_CLAIM:
