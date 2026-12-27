@@ -13,6 +13,14 @@ A 100% native **z/OS 3.1** port of MVS Trader using **IBM TSO/E REXX**, **ISPF D
 
 ## Quick Setup on z/OS 3.1 ADCD (`DBD1`)
 
+### Option A: One-Command z/OSMF Deploy (Recommended)
+Requires only Python 3 (standard library, no Zowe CLI needed):
+```sh
+python zos/tools/deploy_zosmf.py --host 10.10.13.2 --port 10443 --user IBMUSER --run-ddl --run-bigbang
+```
+This prompts securely for your password, allocates `TRADER.EXEC`, `TRADER.ISPPLIB`, `TRADER.JCLLIB`, and `TRADER.DDL`, uploads all 34 members, creates the Db2 13 tables (`CRDB2`), and runs the Big Bang (`BIGBANG`).
+
+### Option B: Manual Upload (FTP / `IND$FILE` / Zowe)
 ### 1. Allocate Target PDSEs
 Submit `zos/jcl/ALLOC.jcl` to create:
 - `TRADER.EXEC` (FB 80 PDSE)
