@@ -1,0 +1,16 @@
+//TRDRTICK PROC SSID=DBD1,HLQ=TRADER
+//* ===================================================================
+//* Started Task PROC for MVS Trader World Simulation Tick (Db2 13).
+//* Install in your site PROCLIB (e.g. K2.PROCLIB or USER.Z31A.PROCLIB)
+//* and define a RACF STARTED profile:
+//*   RDEFINE STARTED TRDRTICK.* STDATA(USER(SCOTT))
+//*   SETROPTS RACLIST(STARTED) REFRESH
+//* Run manually:   S TRDRTICK
+//* Run hourly:     $TA,I=3600,'$VS,''S TRDRTICK'''
+//* ===================================================================
+//TICK     EXEC PGM=IKJEFT01,DYNAMNBR=20,
+//         PARM='EXEC ''&HLQ..EXEC(TRDRTICK)'' ''&SSID'' EXEC'
+//STEPLIB  DD DISP=SHR,DSN=DB2V13.SDSNLOAD
+//SYSEXEC  DD DISP=SHR,DSN=&HLQ..EXEC
+//SYSTSPRT DD SYSOUT=*
+//SYSTSIN  DD DUMMY
