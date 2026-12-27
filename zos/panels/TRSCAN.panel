@@ -13,7 +13,7 @@
 @Line cmds: S/M/G = Move to adjacent sector   |   PF3 = Return
 %Sel Sector   Row  Col  Port                 Planet               Hazard/Own
 )MODEL
-_Z  +~TSEC   +^TR +^TC +~TPRT               +^TPLN               +{THAZ       +
+_Z   ~TSEC    ^TR  ^TC  ~TPRT                ^TPLN                {THAZ       +
 )INIT
   .ZVARS = '(TSEL)'
   &AMT   = CSR

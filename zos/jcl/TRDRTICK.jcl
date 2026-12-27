@@ -1,4 +1,4 @@
-//TRDRTICK JOB (ACCT),'TRADER WORLD TICK',CLASS=A,MSGCLASS=X,
+//TRDRTICK JOB (ACCT),'TRADER WORLD TICK',CLASS=A,MSGCLASS=A,
 //             NOTIFY=&SYSUID
 //* ===================================================================
 //* Run one MVS Trader world simulation tick against Db2 (DBD1).
@@ -9,5 +9,5 @@
 //SYSEXEC  DD DISP=SHR,DSN=TRADER.EXEC
 //SYSTSPRT DD SYSOUT=*
 //SYSTSIN  DD *
-  %TRDRTICK DBD1
+  EXEC 'TRADER.EXEC(TRDRTICK)' 'DBD1' EXEC
 /*

@@ -1,4 +1,4 @@
-//TRDRBANG JOB (ACCT),'TRADER BIG BANG',CLASS=A,MSGCLASS=X,
+//TRDRBANG JOB (ACCT),'TRADER BIG BANG',CLASS=A,MSGCLASS=A,
 //             NOTIFY=&SYSUID,REGION=0M
 //* ===================================================================
 //* Populate TRADER.* Db2 tables (122,500 sectors, Sol, Cabal, NPCs)
@@ -8,5 +8,5 @@
 //SYSEXEC  DD DISP=SHR,DSN=TRADER.EXEC
 //SYSTSPRT DD SYSOUT=*
 //SYSTSIN  DD *
-  %UNIINIT DBD1
+  EXEC 'TRADER.EXEC(UNIINIT)' 'DBD1' EXEC
 /*

@@ -1,4 +1,4 @@
-//TRDRALOC JOB (ACCT),'ALLOC ZOS TRADER',CLASS=A,MSGCLASS=X,
+//TRDRALOC JOB (ACCT),'ALLOC ZOS TRADER',CLASS=A,MSGCLASS=A,
 //             NOTIFY=&SYSUID
 //* ===================================================================
 //* Allocate PDSE libraries for MVS Trader (z/OS 3.1 ISPF + Db2)

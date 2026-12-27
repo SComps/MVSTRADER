@@ -61,6 +61,14 @@ def check_rexx(path):
             issues.append(f"{rel}:{idx} unclosed quote ({q}): {raw}")
         if BREXX_ONLY.search(s):
             issues.append(f"{rel}:{idx} BREXX-only call found: {raw}")
+        for m in re.finditer(r"\bEXECSQL\s+(?:PREPARE|EXECUTE)\s+([A-Z0-9_]+)\b", s, re.I):
+            nm = m.group(1).upper()
+            if nm != "IMMEDIATE" and not re.fullmatch(r"S(?:[1-9]|[1-9]\d|100)", nm):
+                issues.append(f"{rel}:{idx} invalid DSNREXX statement name '{nm}' (must be S1..S100)")
+        for m in re.finditer(r"\bEXECSQL\s+(?:DECLARE|OPEN|FETCH|CLOSE)\s+([A-Z0-9_]+)\b", s, re.I):
+            nm = m.group(1).upper()
+            if not re.fullmatch(r"C(?:[1-9]|[1-9]\d|100)", nm):
+                issues.append(f"{rel}:{idx} invalid DSNREXX cursor name '{nm}' (must be C1..C100)")
         code = re.sub(r"'(?:''|[^'])*'", "''", s)
         code = re.sub(r'"(?:""|[^"])*"', '""', code)
         for tok in re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", code.upper()):
@@ -88,6 +96,32 @@ def check_panel(path):
     for idx, raw in enumerate(lines, 1):
         if len(raw) > 80:
             issues.append(f"{rel}:{idx} exceeds 80 cols ({len(raw)}): {raw}")
+    # Check for adjacent attribute chars inside )BODY / )MODEL
+    in_body = False
+    attrs = set("%+_")
+    for idx, raw in enumerate(lines, 1):
+        s = raw.strip()
+        if s.startswith(")ATTR"):
+            in_body = False
+            continue
+        if s.startswith(")BODY") or s.startswith(")MODEL"):
+            in_body = True
+            continue
+        if s.startswith(")"):
+            in_body = False
+            continue
+        if not in_body:
+            m = re.match(r"^\s*(\S)\s+TYPE\(", raw, re.I)
+            if m:
+                attrs.add(m.group(1))
+        else:
+            for ci in range(len(raw) - 1):
+                if raw[ci] in attrs and raw[ci + 1] in attrs:
+                    # Allow repeated text-bar chars like --- or ___ only if not attr
+                    issues.append(
+                        f"{rel}:{idx} adjacent ISPF attr chars '{raw[ci]}{raw[ci+1]}' at col {ci+1}"
+                    )
+                    break
     return issues
 
 

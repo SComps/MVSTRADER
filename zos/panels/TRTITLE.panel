@@ -8,30 +8,30 @@
   07 TYPE(DATAOUT) INTENS(HIGH) COLOR(RED)
   @  AREA(DYNAMIC) SCROLL(OFF)
 )BODY WIDTH(80) CMD()
-@TDATA                                                                        @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
-@                                                                             @
+@TDATA                                                                         @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
+@                                                                              @
 )INIT
 )PROC
   &MYPF = .PFKEY

@@ -12,7 +12,7 @@
 @Sorted by Net Worth (Credits + Savings - Loan + Fleet)   |   PF3 = Return
 %  Userid   Trader Name            Net Worth     Fighters  Holds  Team
 )MODEL
-   ~TUID   +^THND                 +~TNET        +^TFGT    +^THLD +^TTM +
+   ~TUID    ^THND                  ~TNET         ^TFGT     ^THLD  ^TTM +
 )INIT
   &AMT = CSR
 )PROC

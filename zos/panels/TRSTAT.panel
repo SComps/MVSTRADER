@@ -10,7 +10,7 @@
   { TYPE(OUTPUT) INTENS(LOW)  COLOR(TURQ)
   } TYPE(OUTPUT) INTENS(HIGH) COLOR(RED)
 )BODY WIDTH(80) CMD()
-%--------------- SHIP STATUS (~SHNAME                        %)---------------
+%--------------- SHIP STATUS (~SHTITLE                       %)---------------
 %COMMAND ===>_ZRET                                                            +
 +Player:~PNAME               +         +Ship:~SHNAME                         +
 + Money:~MONEY          +              +Sect:~SECINFO                        +
@@ -25,7 +25,7 @@
 +     Nukes:~NUKES  +                  {M6                    +
 +     Boots:~BOOTS  +                  {M7                    +
 +     Armor:~ARMOR  +                  %   1     2     3
-$PORT REPORT                           +@:Plnt P:Port $:Lot B:BH *:Own
+$PORT REPORT                            ^MLEGEND                              +
 ^PL1                            +      +PORT:  ~PRTNAME                      +
 ^PL2                            +      +PLANET:}PLNNAME                      +
 ^PL3                            +

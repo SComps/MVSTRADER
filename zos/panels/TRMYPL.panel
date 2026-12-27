@@ -12,7 +12,7 @@
 @Line cmds: A/G/S = Autopilot to planet   |   PF3 = Return
 %Sel Sector   Planet Name            Fighters     Bank Credits   Prod(F/E/M)
 )MODEL
-_Z  +~TSEC   +^TNAM                 +~TFGT      +~TBNK          +^TPRD       +
+_Z   ~TSEC    ^TNAM                  ~TFGT       ~TBNK           ^TPRD       +
 )INIT
   .ZVARS = '(TSEL)'
   &AMT   = CSR
