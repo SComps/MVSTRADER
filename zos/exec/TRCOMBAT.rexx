@@ -136,7 +136,9 @@ CHECK_DEFENSES:
       IF \DATATYPE(ZFIG,'W') | ZFIG <= 0 | ZFIG > MONEY THEN DO
         ZMSG = 'Enter a bribe between 1 and' MONEY 'credits.' ; ITERATE
       END
-      IF ZFIG >= ASK | (ZFIG >= TRUNC(ASK * 75 / 100) & RANDOM(1, 2) = 1) THEN DO
+      B_OK = (ZFIG >= ASK)
+      IF \B_OK & ZFIG >= TRUNC(ASK * 75 / 100) & RANDOM(1,2) = 1 THEN B_OK = 1
+      IF B_OK THEN DO
         MONEY = MONEY - ZFIG
         ZMSG = 'Bribe of' ZFIG 'cr accepted! Rogue Mercenaries let you pass.'
         CALL SAVE_DEF_END
@@ -145,7 +147,8 @@ CHECK_DEFENSES:
       /* Lowball bribe rejected — enemy takes a parting shot */
       HIT = MIN(FIGHTERS, MAX(1, TRUNC(DFGT * RANDOM(5, 12) / 100)))
       FIGHTERS = FIGHTERS - HIT
-      CALL ADD_LOG 'Rd' RD': Bribe' ZFIG 'cr rejected! Took -'HIT' ftrs (ask ~'ASK').'
+      CALL ADD_LOG 'Rd' RD': Bribe' ZFIG 'cr rejected! -'HIT ,
+        'ftrs (ask ~'ASK').'
       ZMSG = 'Bribe rejected! Rogues want ~'ASK 'cr.'
       RD = RD + 1
       IF FIGHTERS <= 0 THEN DO
@@ -181,7 +184,8 @@ CHECK_DEFENSES:
     END
     ML = MIN(FIGHTERS, ML) ; DL = MIN(DFGT, DL)
     FIGHTERS = FIGHTERS - ML ; DFGT = DFGT - DL ; TOT_DL = TOT_DL + DL
-    CALL ADD_LOG 'Rd' RD '('LBL' 'SENDF'): enemy -'DL' ('DFGT' left), you -'ML'.'
+    CALL ADD_LOG 'Rd' RD '('LBL' 'SENDF'): foe -'DL ,
+      '('DFGT' left), you -'ML'.'
     ZMSG = '' ; RD = RD + 1
 
     IF DFGT = 0 THEN DO
@@ -302,7 +306,9 @@ CHECK_SHIPS:
         IF \DATATYPE(ZFIG,'W') | ZFIG <= 0 | ZFIG > MONEY THEN DO
           ZMSG = 'Enter a bribe between 1 and' MONEY 'credits.' ; ITERATE
         END
-        IF ZFIG >= ASK | (ZFIG >= TRUNC(ASK * 75 / 100) & RANDOM(1, 2) = 1) THEN DO
+        B_OK = (ZFIG >= ASK)
+      IF \B_OK & ZFIG >= TRUNC(ASK * 75 / 100) & RANDOM(1,2) = 1 THEN B_OK = 1
+      IF B_OK THEN DO
           MONEY = MONEY - ZFIG
           ZMSG = EH 'accepted your' ZFIG 'cr bribe and broke off!'
           CALL SAVE_SHIP_END
@@ -310,7 +316,8 @@ CHECK_SHIPS:
         END
         HIT = MIN(FIGHTERS, MAX(1, TRUNC(EFG * RANDOM(5, 12) / 100)))
         FIGHTERS = FIGHTERS - HIT
-        CALL ADD_LOG 'Rd' RD': Bribe' ZFIG 'cr rejected! Took -'HIT' ftrs (ask ~'ASK').'
+        CALL ADD_LOG 'Rd' RD': Bribe' ZFIG 'cr rejected! -'HIT ,
+        'ftrs (ask ~'ASK').'
         ZMSG = EH 'scoffs at your offer! Wants ~'ASK 'cr.'
         RD = RD + 1
         IF FIGHTERS <= 0 THEN DO
@@ -347,7 +354,8 @@ CHECK_SHIPS:
       AHIT = MIN(EAR, TL) ; EAR = EAR - AHIT ; TOT_AH = TOT_AH + AHIT
       FHIT = MIN(EFG, TL - AHIT) ; EFG = EFG - FHIT ; TOT_FH = TOT_FH + FHIT
       ML = MIN(FIGHTERS, ML) ; FIGHTERS = FIGHTERS - ML
-      CALL ADD_LOG 'Rd' RD '('LBL' 'SENDF'): 'EH' -'AHIT'a/-'FHIT'f, you -'ML'f.'
+      CALL ADD_LOG 'Rd' RD '('LBL' 'SENDF'): 'EH ,
+        '-'AHIT'a/-'FHIT'f, you -'ML'f.'
       ZMSG = '' ; RD = RD + 1
 
       IF EFG = 0 THEN DO
