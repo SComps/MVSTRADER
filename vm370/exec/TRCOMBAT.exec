@@ -2,7 +2,7 @@
 /* ================================================================ */
 /* TRCOMBAT EXEC - MULTI-ROUND TACTICAL COMBAT FOR VM/370 CE        */
 /* Cycles round-by-round until settled: Attack, Defend, Bribe,      */
-/* Warp Boot, or Retreat — accepting Fighter/Credit amounts.        */
+/* Warp Boot, or Retreat - accepting Fighter/Credit amounts.        */
 /* ================================================================ */
 ARG UID, CURSEC, MAXR, MAXC
 UID = STRIP(TRANSLATE(UID)) ; CURSEC = STRIP(CURSEC)
