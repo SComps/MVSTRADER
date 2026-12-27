@@ -15,11 +15,13 @@ $--------------- BATTLE CONTROL SYSTEM (~BTITLE                       $)------
 !  ~BL2                                                                       +
 ^  ~BL3                                                                       +
 +
-+  Your Fighters: ~SFIGHT     +   Armor: ~SARMOR +   Warp Boots: ~SBOOTS +
++  Your Fighters: ~SFIGHT    +  Armor: ~SARMOR+  Credits: ~SMONEY      +
+$  Enemy Force:   ~EFIGHT    +  Armor: ~EARMOR+  Boots:   ~SBOOTS+  Rd:~RD +
 +
-+  Action (A=Aggressive, D=Defensive, W=Warp Boot, R=Retreat): _ZACT+
-+  Fighters to commit (blank=ALL): _ZFIG      +
++  Action (A=Attack  D=Defend  B=Bribe  W=Warp Boot  R=Retreat): _ZACT+
++  Amount (Fighters for A/D, Credits for B, blank=ALL/Ask): _ZFIG      +
 +
+@  Battle Log:
 ^  ~BR1                                                                       +
 ^  ~BR2                                                                       +
 ^  ~BR3                                                                       +
@@ -27,10 +29,7 @@ $--------------- BATTLE CONTROL SYSTEM (~BTITLE                       $)------
 +
 +
 +
-+
-+
-+
-%  <ENTER> Engage / Continue     <PF3> Retreat
+%  <ENTER> Execute Round     <PF3> Retreat
 $  ~ZMSG                                                                      +
 )INIT
   .CURSOR = ZACT
