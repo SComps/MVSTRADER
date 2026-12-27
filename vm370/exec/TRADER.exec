@@ -544,36 +544,16 @@ DO_AUTOPILOT:
   IF \DATATYPE(DSEC,'W') | DSEC < 1 | DSEC > MAXSEC THEN DO
     CALL SETMSG 'Destination out of galaxy bounds (1-'MAXSEC').' ; RETURN
   END
-  DR = TRUNC((DSEC-1)/MAXC)+1 ; DC = ((DSEC-1)//MAXC)+1
-  CR = ROW ; CC = COL ; TOTAL_HOPS = 0 ; DODGES = 0 ; STOPPED = 0
-  DO WHILE (CR <> DR | CC <> DC) & STOPPED = 0 & TOTAL_HOPS < 600
-    NR = CR ; NC = CC
-    IF NR < DR THEN NR = NR + 1 ; ELSE IF NR > DR THEN NR = NR - 1
-    IF NC < DC THEN NC = NC + 1 ; ELSE IF NC > DC THEN NC = NC - 1
-    NSEC = ((NR - 1) * MAXC) + NC
-    SR9 = TRIO('GETSEC' NSEC)
-    BH = WORD(SR9, 5)
-    IF BH = '1' THEN DO
-      /* Auto-sidestep around Black Hole */
-      IF NR = CR THEN DO ; IF CR < MAXR THEN NR = CR + 1
-      ELSE NR = CR - 1 ; END
-      ELSE IF NC = CC THEN DO ; IF CC < MAXC THEN NC = CC + 1
-      ELSE NC = CC - 1 ; END
-      ELSE NC = CC
-      NSEC = ((NR - 1) * MAXC) + NC ; DODGES = DODGES + 1
-    END
-    DF9 = TRIO('GETDEF' NSEC)
-    IF DF9 <> 'NOTFOUND' THEN DO
-      PARSE VAR DF9 . DOU . DF .
-      IF DF > 0 & DOU <> '-' & DOU <> UID THEN DO
-        CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' NSEC'!'
-        STOPPED = 1 ; LEAVE
-      END
-    END
-    CURSEC = NSEC ; CR = NR ; CC = NC ; TOTAL_HOPS = TOTAL_HOPS + 1
+  RES = TRIO('AUTOPATH' UID CURSEC DSEC)
+  PARSE VAR RES ST NEWSEC TOTAL_HOPS DODGES STOPPED STOPSEC
+  IF ST <> 'OK' THEN DO
+    CALL SETMSG 'Autopilot error:' RES ; RETURN
   END
+  CURSEC = NEWSEC
   IF TOTAL_HOPS > 0 THEN CALL SAVE_PLAYER
-  IF STOPPED = 0 & CURSEC = DSEC THEN DO
+  IF STOPPED = 1 THEN
+    CALL SETMSG 'Autopilot stopped: Hostile defenses at sec' STOPSEC'!'
+  ELSE IF CURSEC = DSEC THEN DO
     IF DODGES > 0 THEN CALL SETMSG 'Autopilot arrived at Sec' DSEC ,
       '('TOTAL_HOPS' hops, dodged' DODGES' BH).'
     ELSE CALL SETMSG 'Autopilot arrived at Sector' DSEC '('TOTAL_HOPS' hops).'

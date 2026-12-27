@@ -467,15 +467,17 @@ def main() -> int:
         ("Quick Buy (QB)", ("CMD", "QB"), "SHIP STATUS", 0),
         ("Move South (2)", ("CMD", "2"), "355", 0),
         ("Move North (8)", ("CMD", "8"), "SOL (SAFE)", 0),
-        ("Autopilot (A 1755)", ("CMD", "A 1755"), "1755", 0),
+        ("Autopilot (A 5000)", ("CMD", "A 5000"), "5000", 0),
         ("Autopilot Return (A 5)", ("CMD", "A 5"), "SOL (SAFE)", 0),
     ]
     for name, inp, expect, pf_after in tests:
+        t0 = time.time()
         if inp[0] == "PF":
             s = c.send_pf(inp[1], wait=5.0)
         else:
             s = c.send_input(inp[1], wait=6.0)
-        check(name, s, expect)
+        dt = time.time() - t0
+        check(f"{name} ({dt:.2f}s)", s, expect)
         if pf_after:
             s = c.send_pf(pf_after, wait=5.0)
 
