@@ -1,0 +1,37 @@
+)ATTR DEFAULT(%+_)
+  % TYPE(TEXT)   INTENS(HIGH) COLOR(WHITE)
+  + TYPE(TEXT)   INTENS(LOW)  COLOR(GREEN)
+  ! TYPE(TEXT)   INTENS(HIGH) COLOR(YELLOW)
+  @ TYPE(TEXT)   INTENS(LOW)  COLOR(TURQ)
+  $ TYPE(TEXT)   INTENS(HIGH) COLOR(RED)
+  _ TYPE(INPUT)  INTENS(HIGH) COLOR(YELLOW) HILITE(USCORE)
+  ~ TYPE(OUTPUT) INTENS(HIGH) COLOR(YELLOW)
+  ^ TYPE(OUTPUT) INTENS(LOW)  COLOR(WHITE)
+)BODY WIDTH(80) CMD()
+%--------------- z/OS 3.1 RACF - ADD TSO USER (DEVUSER MODEL) ----------------
++
++  New Userid (1-7):  _ZUID   +         +Default Group: _ZDGRP   +
++  Full Name:         _ZNAME                +   Owner:  _ZOWN    +
++  Initial Password:  _ZPASS   +        +NoExpired(Y/N):_ZNOEXP+
++
+@  TSO Segment (modelled on DEVUSER):
++  Account Number:    _ZACCT   +        +Logon Proc:    _ZPROC   +
++  Initial Command:   _ZCMDIN      +    +Create HLQ Profile (Y/N): _ZPROF+
++
+@  RACF Command Output:
+^O1                                                                           +
+^O2                                                                           +
+^O3                                                                           +
+^O4                                                                           +
+^O5                                                                           +
+^O6                                                                           +
+^O7                                                                           +
+^O8                                                                           +
++
+%  <ENTER> Create User     <PF3> Exit
+$  ~ZMSG                                                                      +
+)INIT
+  .CURSOR = ZUID
+)PROC
+  &MYPF = .PFKEY
+)END
