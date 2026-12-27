@@ -125,11 +125,6 @@ def main():
             go_txt = go_txt.replace("HLQ = 'TRADER'", f"HLQ = '{hlq}'")
         upload_member(ftp, cmd_dsn, "TRADER", go_txt)
         print(f"  Installed one-command launcher to '{cmd_dsn}(TRADER)'")
-        au_txt = open(os.path.join(ZOS_ROOT, "exec", "TRADDUSR.rexx"), encoding="utf-8").read()
-        if hlq != "TRADER":
-            au_txt = au_txt.replace("TRADER.ISPPLIB", f"{hlq}.ISPPLIB")
-        upload_member(ftp, cmd_dsn, "TRADDUSR", au_txt)
-        print(f"  Installed RACF Add-User utility to '{cmd_dsn}(TRADDUSR)'")
 
     print("[3/3] Post-upload JES submissions...")
     if args.run_ddl:
