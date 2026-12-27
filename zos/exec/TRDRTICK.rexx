@@ -83,15 +83,57 @@ SQL = "UPDATE TRADER.PLANETS SET" ,
   "AND FOOD_QTY < 9000000"
 ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
 
-/* 4. Move & respawn NPC Patrols */
-DO NI = 1 TO 6
+/* 4. Move, patrol & respawn 50 persistent NPC ships                */
+/*    NPC1-NPC25 patrol within +/-15 sectors of active human players */
+/*    NPC26-NPC50 roam the outer galaxy. Auto-inserts missing NPCs.  */
+NPC.1  = 'Space Pirate'      ; NPC.2  = 'Mercenary Scout'
+NPC.3  = 'Rogue Corvette'    ; NPC.4  = 'Syndicate Raider'
+NPC.5  = 'Bounty Hunter'     ; NPC.6  = 'Void Marauder'
+NPC.7  = 'Cabal Interceptor' ; NPC.8  = 'Black Sun Frigate'
+NPC.9  = 'Orion Privateer'   ; NPC.10 = 'Crimson Corsair'
+
+HSEC.0 = 0
+SQL = "SELECT CUR_SEC FROM TRADER.PLAYERS WHERE IS_NPC = 'N'"
+ADDRESS DSNREXX "EXECSQL PREPARE S1 FROM :SQL"
+ADDRESS DSNREXX "EXECSQL DECLARE C1 CURSOR FOR S1"
+ADDRESS DSNREXX "EXECSQL OPEN C1"
+DO FOREVER
+  ADDRESS DSNREXX "EXECSQL FETCH C1 INTO :HS"
+  IF RC <> 0 | SQLCODE <> 0 THEN LEAVE
+  HSEC.0 = HSEC.0 + 1
+  H = HSEC.0 ; HSEC.H = HS
+END
+ADDRESS DSNREXX "EXECSQL CLOSE C1"
+
+DO NI = 1 TO 50
   NUID = 'NPC'NI
-  NSEC = ((RANDOM(3, 350) - 1) * 350) + RANDOM(1, 350)
+  NT = ((NI - 1) // 10) + 1
+  NNAME = NPC.NT
+  IF NI <= 25 & HSEC.0 > 0 THEN DO
+    HI = RANDOM(1, HSEC.0) ; BASE = HSEC.HI
+    BR = TRUNC((BASE - 1) / MAXCOLS) + 1
+    BC = ((BASE - 1) // MAXCOLS) + 1
+    NR = MAX(1, MIN(MAXROWS, BR + RANDOM(0, 30) - 15))
+    NC = MAX(1, MIN(MAXCOLS, BC + RANDOM(0, 30) - 15))
+    IF NR <= 2 & NC <= 11 THEN NR = 3
+    NSEC = ((NR - 1) * MAXCOLS) + NC
+  END
+  ELSE
+    NSEC = ((RANDOM(3, MAXROWS) - 1) * MAXCOLS) + RANDOM(1, MAXCOLS)
+
   NFGT = RANDOM(1500, 6000)
   SQL = "UPDATE TRADER.PLAYERS SET CUR_SEC = "NSEC"," ,
     "FIGHTERS = CASE WHEN FIGHTERS <= 0 THEN "NFGT" ELSE FIGHTERS END" ,
     "WHERE USERID = '"NUID"' AND IS_NPC = 'Y'"
   ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
+  IF SQLCODE = 100 THEN DO
+    SQL = "INSERT INTO TRADER.PLAYERS" ,
+      "(USERID,IS_NPC,HANDLE,TEAM_ID,SHIP_CLASS,SHIP_NAME," ,
+      "HOLDS,MONEY,FIGHTERS,ARMOR,CUR_SEC,WELC_SEEN) VALUES (" ,
+      "'"NUID"','Y','"NNAME"',99,1,'"NNAME"',100,15000," ,
+      NFGT",50,"NSEC",'Y')"
+    ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
+  END
 END
 
 /* 5. Drift ~300 random ports */

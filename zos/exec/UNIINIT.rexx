@@ -160,18 +160,22 @@ SQL = "INSERT INTO TRADER.WORLD_CTL" ,
   "VALUES (1,0,0,0,'"TODAY"')"
 ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
 
-/* Seed 6 NPC Patrols */
-NPC.1 = 'Space Pirate'     ; NPC.2 = 'Mercenary Scout'
-NPC.3 = 'Rogue Corvette'   ; NPC.4 = 'Syndicate Raider'
-NPC.5 = 'Bounty Hunter'    ; NPC.6 = 'Void Marauder'
-DO I = 1 TO 6
+/* Seed 50 NPC Patrols across 10 factions */
+NPC.1  = 'Space Pirate'      ; NPC.2  = 'Mercenary Scout'
+NPC.3  = 'Rogue Corvette'    ; NPC.4  = 'Syndicate Raider'
+NPC.5  = 'Bounty Hunter'     ; NPC.6  = 'Void Marauder'
+NPC.7  = 'Cabal Interceptor' ; NPC.8  = 'Black Sun Frigate'
+NPC.9  = 'Orion Privateer'   ; NPC.10 = 'Crimson Corsair'
+DO I = 1 TO 50
   NUID = 'NPC'I
+  NT = ((I - 1) // 10) + 1
+  NNAME = NPC.NT
   NSEC = ((RANDOM(3, 350) - 1) * 350) + RANDOM(1, 350)
   NFGT = RANDOM(1500, 6000)
   SQL = "INSERT INTO TRADER.PLAYERS" ,
     "(USERID,IS_NPC,HANDLE,TEAM_ID,SHIP_CLASS,SHIP_NAME," ,
     "HOLDS,MONEY,FIGHTERS,ARMOR,CUR_SEC,WELC_SEEN) VALUES (" ,
-    "'"NUID"','Y','"NPC.I"',99,1,'"NPC.I"',100,15000," ,
+    "'"NUID"','Y','"NNAME"',99,1,'"NNAME"',100,15000," ,
     NFGT",50,"NSEC",'Y')"
   ADDRESS DSNREXX "EXECSQL EXECUTE IMMEDIATE :SQL"
 END
